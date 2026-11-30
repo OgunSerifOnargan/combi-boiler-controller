@@ -1,5 +1,5 @@
 // Unit tests of the C++ burner sequence. The scenarios mirror testseq.m / testburner.m
-// (REQ-BS-001 ... 020, REQ-BR-001 ... 002).
+// (REQ-BS-001 ... 021, REQ-BR-001 ... 002).
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -288,6 +288,47 @@ TEST(BurnerSequence, StbBlocksReset) {
     EXPECT_EQ(log[1450].stateid, 6);                                      // 145 s: reset at 130 s was ignored
     EXPECT_EQ(log[1450].fault, FaultStb);
     EXPECT_NE(log[1650].stateid, 6);                                      // 165 s: released by the edge at 160 s
+}
+
+// REQ-BS-021: in Run the flow temperature reads far below the return temperature: lockout after the
+// debounce time (1 s), fault 9. Small differences and states other than Run are not affected.
+TEST(BurnerSequence, PlausibilityLocksAfterDebounce) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    auto ch = run(seq, p, 130, [](double t) {
+        Inputs in = heat(5000, 40);
+        if (t >= 100.0) in.Tflow = 20;                                  // reads 20 K below the return (Tret = 40 degC)
+        in.Tret = 40;
+        return in; }, &log);
+    EXPECT_EQ(ch.back().state, 6);
+    EXPECT_GE(ch.back().t - 100.0, 0.9);
+    EXPECT_LE(ch.back().t - 100.0, 1.3);
+    EXPECT_EQ(log.back().fault, FaultPlausibility);
+    EXPECT_EQ(log.back().gas, 0);
+}
+
+TEST(BurnerSequence, PlausibilityIgnoresSmallDifferenceAndOtherStates) {
+    Params p;
+    {   // 3 K below the return: within the 5 K tolerance
+        BurnerSequence seq(p);
+        std::vector<Outputs> log;
+        run(seq, p, 60, [](double) { Inputs in = heat(5000, 40); in.Tret = 43; return in; }, &log);
+        EXPECT_EQ(log.back().stateid, 3);
+        EXPECT_EQ(log.back().fault, FaultNone);
+    }
+    {   // 20 K below the return, but the burner is not running (no heat request): no fault
+        BurnerSequence seq(p);
+        std::vector<Outputs> log;
+        run(seq, p, 20, [](double) { Inputs in = heat(0, 20); in.Tret = 40; return in; }, &log);
+        EXPECT_EQ(log.back().stateid, 0);
+        EXPECT_EQ(log.back().fault, FaultNone);
+    }
+    {   // a short dip in Run (0.5 s) is debounced
+        BurnerSequence seq(p);
+        std::vector<Outputs> log;
+        run(seq, p, 40, [](double t) { Inputs in = heat(5000, (t >= 20.0 && t < 20.5) ? 20 : 40); in.Tret = 40; return in; }, &log);
+        EXPECT_EQ(log.back().stateid, 3);
+    }
 }
 
 // REQ-BS-009: a short glitch of the over-temperature or sensor condition does not lock the chart,

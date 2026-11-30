@@ -54,7 +54,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
         // default transitions: Operation (entry: fault = 0), then Idle
         started_ = true;
         out_.fault = FaultNone;
-        nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; pok_ = false;
+        nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; nPl_ = 0; pok_ = false;
         enterIdle();
         return out_;
     }
@@ -65,7 +65,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
         if (in.rst > 0 && rstprev_ <= 0 && nrst_ < p_.nrstmax && in.stb <= 0) {
             nrst_ += 1;
             out_.fault = FaultNone;
-            nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; pok_ = false;
+            nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; nPl_ = 0; pok_ = false;
             enterIdle();
             return out_;
         }
@@ -82,6 +82,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
     if (nFan_ >= p_.ndeb) { enterLockout(FaultFan);     return out_; }
     if (nFF_ >= p_.ndeb) { enterLockout(FaultFalseFlame); return out_; }
     if (in.stb > 0)      { enterLockout(FaultStb);        return out_; }   // hardware limiter: at once, no debounce
+    if (nPl_ >= p_.ndeb) { enterLockout(FaultPlausibility); return out_; }
 
     // during action of Operation: debounce counters
     if (in.Tflow > p_.Tstb && in.Tflow <= p_.Tsmax) nOT_ += 1; else nOT_ = 0;
@@ -91,6 +92,8 @@ Outputs BurnerSequence::step(const Inputs& in) {
     if ((s == State::Ignition || s == State::Run || s == State::PostPurge) && in.fanrpm < p_.rpmok) nFan_ += 1; else nFan_ = 0;
     // no flame signal may be present where the gas is closed (Idle, PrePurge, PostPurge, Wait)
     if ((s == State::Idle || s == State::PrePurge || s == State::PostPurge || s == State::Wait) && in.flameok > 0) nFF_ += 1; else nFF_ = 0;
+    // plausibility: while the burner runs the flow temperature cannot be far below the return temperature
+    if (s == State::Run && in.Tflow < in.Tret - p_.dTpl) nPl_ += 1; else nPl_ = 0;
     // water pressure: out of the stop band for ndeb samples blocks the burner, back inside the start band releases it
     if (in.pwater < p_.pstopmin || in.pwater > p_.pstopmax) nP_ += 1; else nP_ = 0;
     if (nP_ >= p_.ndeb) pok_ = false;

@@ -45,7 +45,7 @@ Columns: what fails, what the application sees, what the software does today, an
 |---|---|---|---|---|
 | 1 | Flow NTC open circuit (reads far too cold or out of range) | `Tflow` outside `Tsmin` ... `Tsmax` | Debounce 1 s, lockout with fault 2, gas closed | Tested (REQ-BS-007, back-to-back `sensorrng`) |
 | 2 | Flow NTC short circuit (reads far too hot or out of range) | `Tflow` outside range or above `Tstb` | Lockout with fault 2 or 1 | Tested (REQ-BS-006/007) |
-| 3 | Flow NTC drifts (reads wrong but plausible) | Plausible `Tflow` | A drift that leads to overheating is stopped by the STB input (fault 8). A drift that stays harmless is not detected; a plausibility check `Tflow >= Tret` is the next step | Partly covered |
+| 3 | Flow NTC drifts (reads wrong but plausible) | Plausible `Tflow` | A drift that leads to overheating is stopped by the STB input (fault 8). A reading far below the return temperature in Run is caught by the plausibility check (fault 9, REQ-BS-021). A small drift (below 5 K) stays undetected | Partly covered |
 | 4 | Short glitch on the sensor (EMI, loose contact) | Single sample out of range | Ignored if shorter than the debounce time (1 s) | Tested (C++ unit tests); not yet injected in Simulink |
 | 5 | Overheating (no heat removal, controller error) | `Tflow > Tstb` = 95 °C | Lockout with fault 1 after debounce. Based on the controlled sensor, so a single sensor error can hide it. The independent hardware limiter input locks out with fault 8 in the same sample | Tested (REQ-BS-006, 019) |
 | 6 | Ignition fails (no gas, ignitor or valve defect) | `flameok` stays 0 after the ignition safety time | 3 attempts with pre-purge, then lockout with fault 3 | Tested (REQ-BS-002) |
@@ -62,18 +62,19 @@ Columns: what fails, what the application sees, what the software does today, an
 | 17 | Repeated resets of a persistent fault | Many reset edges | At most 3 resets since power-up, then permanent lockout until power cycle | Tested (REQ-BS-011); no time window yet |
 | 18 | Processor reset or program hang | Not visible to the application | Needs hardware watchdog and safe output default in the driver layer. Not part of this repository | Out of scope here |
 | 19 | Frost (very low outdoor or water temperature) | `Tflow` low | No frost protection implemented | Open |
-| 24 | Hardware limiter (STB) trips | `stb` = 1 | Lockout with fault 8 in the same sample from any state. A reset is ignored while the STB is open; after it has closed a new reset edge releases the lockout | Tested (REQ-BS-019, 020) |
 | 20 | Communication loss to the room unit or bus | Not modelled | No bus model in this repository | Out of scope here |
 | 21 | Water pressure too low (leak, not refilled) | `pwater` below `pstopmin` (0.5 bar) | Burner does not start, a running burner is shut down within 1 s, fault output 7, restart when the pressure is above 0.8 bar again (hysteresis) | Tested (REQ-BS-016, 017) |
 | 22 | Water pressure too high (overpressure, expansion vessel defect) | `pwater` above `pstopmax` (2.8 bar, below the safety valve at about 3 bar) | Same reaction, restart below 2.5 bar | Tested (REQ-BS-018) |
 | 23 | Pressure sensor failure (broken wire, wrong value) | Out of range or stuck value | Not detected: a stuck plausible value is trusted, a broken wire must be caught by the driver layer | Open |
+| 24 | Hardware limiter (STB) trips | `stb` = 1 | Lockout with fault 8 in the same sample from any state. A reset is ignored while the STB is open; after it has closed a new reset edge releases the lockout | Tested (REQ-BS-019, 020) |
+| 25 | Flow NTC reads far too low while the burner runs | In Run: `Tflow < Tret - dTpl` (5 K) for 1 s | Lockout with fault 9. Tested with an offset of -40 K on the reading; smaller drifts are not detected | Tested (REQ-BS-021) |
 
 ## 4. Where this would go next
 
 In order of value for a gas burner control (my assessment, not a product requirement):
 
 1. Done: fan speed monitoring (fault 6) and the flame check in all states without gas.
-2. Done: water pressure input (blocking, not latching) and STB input. Next: plausibility checks of the temperature sensors (`Tflow` against `Tret`, with fault injection on the sensor reading).
+2. Done: water pressure input (blocking, not latching), STB input and the plausibility check of `Tflow` against `Tret` (fault 9). Next: pump control (see 4).
 3. Independent over-temperature input (second sensor or limiter) so that #3 and #5 do not depend on one NTC.
 4. Pump control with pump overrun, circulation check, frost protection, time window for the reset counter.
 

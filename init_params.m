@@ -37,6 +37,11 @@ tflamefail   = 1e9;   % s, time the flame signal drops to 0 (0 = no flame from t
 trst         = 1e9;   % s, time the reset input goes to 1
 tfalseflame  = 1e9;   % s, time a flame signal appears although the gas valve is closed (false flame, fault 5)
 tstbopen     = 1e9;   % s, time the contact of the hardware limiter (STB) opens (tripped, fault 8), 1e9 = never happens
+
+% sensor plausibility (fault 9)
+dTpl         = 5;     % K, in Run the flow temperature may be at most this much below the return temperature
+tfault       = 1e9;   % s, time an offset is added to the Tflow reading of the chart, 1e9 = never happens
+dfault       = -40;   % K, size of that offset
 rstperiod    = 1e9;   % s, period of the reset pulses (1e9 = a single level that stays at 1)
 rstpw        = 10;    % %, width of a reset pulse in percent of rstperiod
 

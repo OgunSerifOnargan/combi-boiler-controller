@@ -1,11 +1,11 @@
 % testseq.m
-% MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-020
-% Faults are injected through the flame model (tflamefail: no flame, tfalseflame: false flame), the fan model (tfanfail: fan stops), the water pressure (tpfail, pfail), the hardware limiter (tstbopen)
+% MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-021
+% Faults are injected through the flame model (tflamefail: no flame, tfalseflame: false flame), the fan model (tfanfail: fan stops), the water pressure (tpfail, pfail), the hardware limiter (tstbopen), a wrong Tflow reading (tfault, dfault)
 % and the reset pulses (trst, rstperiod, rstpw)
 % and through temporary changes of Tstb, Tsmax, Hoffch, Honch, tminon and the reset pulse parameters.
 % init_params is run before every scenario, so every scenario starts from the defaults.
 % State numbers (Stlog): 0 Idle, 1 PrePurge, 2 Ignition, 3 Run, 4 PostPurge, 5 Wait, 6 Lockout.
-% Fault numbers (Fltlog): 0 none, 1 over-temperature, 2 sensor fault, 3 ignition failure, 4 flame loss, 5 false flame, 6 fan fault, 7 water pressure (not latching: the fault goes away when the pressure is back), 8 hardware limiter (STB) tripped.
+% Fault numbers (Fltlog): 0 none, 1 over-temperature, 2 sensor fault, 3 ignition failure, 4 flame loss, 5 false flame, 6 fan fault, 7 water pressure (not latching: the fault goes away when the pressure is back), 8 hardware limiter (STB) tripped, 9 sensor plausibility (Tflow far below Tret in Run).
 
 TOL = 0.25;     % s, timing tolerance (two chart samples)
 
@@ -219,6 +219,18 @@ t_lock = first_time(out.Stlog, 6);
 ok = ~isnan(t_lock) && all(s(t >= t_lock) == 6);
 report('REQ-BS-020', ok, sprintf('locked at %.1f s by the STB, reset at %d s while the STB is open: still locked at %d s', ...
     t_lock, trst, 160));
+%% scenario 20: Tflow reading falls far below the return temperature in Run (REQ-BS-021)
+init_params; tset = 60; tsetinit = 60; tsetfinal = 60;
+tfault = 100;                    % from 100 s the chart reads Tflow + dfault (-40 K), the real water temperature is not changed
+out = sim('isitici','StopTime','130');
+t_lock = first_time(out.Stlog, 6);
+fl = squeeze(out.Fltlog.Data);
+tg = out.Qgaslog.Time; qg = squeeze(out.Qgaslog.Data);
+gas_after = max([0; qg(tg >= t_lock + 0.5)]);
+ok = ~isnan(t_lock) && (t_lock - tfault) <= 2 && fl(end) == 9 && gas_after <= 1;
+report('REQ-BS-021', ok, sprintf('Tflow reads %d K too low from %d s, lockout after %.2f s (max 2 s, debounce 1 s), fault = %d (expected 9), gas after lockout = %.0f W', ...
+    dfault, tfault, t_lock - tfault, fl(end), gas_after));
+
 fprintf('\n');
 
 function [tc, sc] = changes(ts)
