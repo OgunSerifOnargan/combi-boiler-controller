@@ -52,7 +52,7 @@ cleanup = onCleanup(@() local_cleanup(mdl, tmpLines, tmpBlocks));
 
 % parameters written next to every scenario
 pnames = {'Tsch','tprepurge','tflame','tignsafety','nmax','tpostpurge','tminoff','tminon', ...
-          'Tstb','Tlimit','dTmax','Tsmin','Tsmax','ndeb','nrstmax','Qmin','Qmax','rpmok','pstopmin','pstartmin','pstopmax','pstartmax','dTpl','tpumpoverrun'};
+          'Tstb','Tlimit','dTmax','Tsmin','Tsmax','ndeb','nrstmax','Qmin','Qmax','rpmok','pstopmin','pstartmin','pstopmax','pstartmax','dTpl','tpumpoverrun','nflowwarn'};
 
 % scenarios: name, setup code, stop time
 sc = {
@@ -76,6 +76,7 @@ sc = {
   'tflowfault', 'tset=60; tsetinit=60; tsetfinal=60; tfault=100;',                                130
   'pumpfailrun','tset=60; tsetinit=60; tsetfinal=60; tpumpfail=100;',                             130
   'pumpdead',   'tset=60; tsetinit=60; tsetfinal=60; tpumpfail=0;',                                40
+  'pumpoverrun','tset=35; tsetinit=35; tsetfinal=35; tpumpfail=560; nflowwarn=1;',               800
 };
 
 try

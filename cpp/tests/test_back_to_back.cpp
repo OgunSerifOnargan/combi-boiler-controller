@@ -35,7 +35,7 @@ Params toParams(const std::map<std::string, double>& m) {
     p.tpostpurge = m.at("tpostpurge"); p.tminoff = m.at("tminoff"); p.tminon = m.at("tminon");
     p.Tstb = m.at("Tstb"); p.Tlimit = m.at("Tlimit"); p.dTmax = m.at("dTmax");
     p.ndeb = static_cast<int>(m.at("ndeb")); p.nrstmax = static_cast<int>(m.at("nrstmax")); p.Tsmin = m.at("Tsmin"); p.Tsmax = m.at("Tsmax"); p.Qmin = m.at("Qmin"); p.Qmax = m.at("Qmax"); p.rpmok = m.at("rpmok");
-    p.pstopmin = m.at("pstopmin"); p.pstartmin = m.at("pstartmin"); p.pstopmax = m.at("pstopmax"); p.pstartmax = m.at("pstartmax"); p.dTpl = m.at("dTpl"); p.tpumpoverrun = m.at("tpumpoverrun");
+    p.pstopmin = m.at("pstopmin"); p.pstartmin = m.at("pstartmin"); p.pstopmax = m.at("pstopmax"); p.pstartmax = m.at("pstartmax"); p.dTpl = m.at("dTpl"); p.tpumpoverrun = m.at("tpumpoverrun"); p.nflowwarn = static_cast<int>(m.at("nflowwarn"));
     return p;
 }
 
@@ -96,3 +96,4 @@ TEST(BackToBack, StbBlocksReset) { compare("stbreset"); }
 TEST(BackToBack, TflowPlausibility) { compare("tflowfault"); }
 TEST(BackToBack, PumpFailsInRun) { compare("pumpfailrun"); }
 TEST(BackToBack, PumpDeadFromStart) { compare("pumpdead"); }
+TEST(BackToBack, PumpFailsInOverrun) { compare("pumpoverrun"); }

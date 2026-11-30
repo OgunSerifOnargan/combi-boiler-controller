@@ -59,7 +59,7 @@ Columns: what fails, what the application sees, what the software does today, an
 | 12 | Fan runs when it should not | No signal | Not detected | Open |
 | 13 | Ignitor defect | Looks like an ignition failure (no flame) | Lockout with fault 3 after 3 attempts | Covered indirectly |
 | 14 | Gas pressure too low or gas supply interrupted | Would be a pressure switch input | No input exists in the model (such a switch is not usual in a domestic boiler). Today: flame loss or ignition failure | Not planned |
-| 15 | No water circulation (pump failure, closed valves, blocked) | `flowfb` < 0.5 while the pump is commanded on; flow temperature rises fast, return temperature stays low | Pump commanded on in PrePurge, Ignition or Run without flow feedback for 1 s: lockout with fault 10, the gas does not open (dead pump found in the pre-purge) or is closed within 1.1 s. `dTmax` = 30 K and the over-temperature lockout and STB remain as further barriers. Only a pump that stops completely is modelled; reduced flow and no flow during the overrun are not detected | Tested (REQ-BS-024, 025); partly blocked circuit open |
+| 15 | No water circulation (pump failure, closed valves, blocked) | `flowfb` < 0.5 while the pump is commanded on; flow temperature rises fast, return temperature stays low | Pump commanded on in PrePurge, Ignition or Run without flow feedback for 1 s: lockout with fault 10, the gas does not open (dead pump found in the pre-purge) or is closed within 1.1 s. `dTmax` = 30 K and the over-temperature lockout and STB remain as further barriers. With the burner off (overrun) no flow is not a lockout: from the 3rd no-flow event since power-up the fault output shows the warning 11 (service hint). Only a pump that stops completely is modelled; reduced flow is not detected | Tested (REQ-BS-024 ... 027); partly blocked circuit open |
 | 16 | Stuck reset button | `rst` = 1 permanently | Lockout is not released; only a rising edge counts | Tested (REQ-BS-010) |
 | 17 | Repeated resets of a persistent fault | Many reset edges | At most 3 resets since power-up, then permanent lockout until power cycle | Tested (REQ-BS-011); no time window yet |
 | 18 | Processor reset or program hang | Not visible to the application | Needs hardware watchdog and safe output default in the driver layer. Not part of this repository | Out of scope here |
@@ -76,7 +76,7 @@ Columns: what fails, what the application sees, what the software does today, an
 In order of value for a gas burner control (my assessment, not a product requirement):
 
 1. Done: fan speed monitoring (fault 6) and the flame check in all states without gas.
-2. Done: water pressure input (blocking, not latching), STB input, the plausibility check of `Tflow` against `Tret` (fault 9) and the pump command with overrun, the flow feedback with a circulation check (fault 10). Next: dry-run protection of the pump.
+2. Done: water pressure input (blocking, not latching), STB input, the plausibility check of `Tflow` against `Tret` (fault 9) and the pump command with overrun, the flow feedback with a circulation check (fault 10) and the overrun no-flow warning (11). Next: dry-run protection of the pump.
 3. Independent over-temperature input (second sensor or limiter) so that #3 and #5 do not depend on one NTC.
 4. Frost protection, time window for the reset counter, detection of reduced flow.
 

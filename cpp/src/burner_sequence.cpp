@@ -54,8 +54,9 @@ Outputs BurnerSequence::step(const Inputs& in) {
         // default transitions: Operation (entry: fault = 0), then Idle
         started_ = true;
         out_.fault = FaultNone;
-        nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; nPl_ = 0; nFl_ = 0; pok_ = false;
+        nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; nPl_ = 0; nFl_ = 0; nFo_ = 0; pok_ = false;
         npo_ = ticksFor(p_.tpumpoverrun);                  // entry of Operation: no overrun running, pump off
+        out_.pump = 0;
         enterIdle();
         return out_;
     }
@@ -66,8 +67,9 @@ Outputs BurnerSequence::step(const Inputs& in) {
         if (in.rst > 0 && rstprev_ <= 0 && nrst_ < p_.nrstmax && in.stb <= 0) {
             nrst_ += 1;
             out_.fault = FaultNone;
-            nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; nPl_ = 0; nFl_ = 0; pok_ = false;
+            nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; nPl_ = 0; nFl_ = 0; nFo_ = 0; pok_ = false;   // nFoev_ is kept
             npo_ = ticksFor(p_.tpumpoverrun);              // entry of Operation: the overrun after the lockout ends
+            out_.pump = 0;                                 // ... and the pump stops in the same sample
             enterIdle();
             return out_;
         }
@@ -90,7 +92,8 @@ Outputs BurnerSequence::step(const Inputs& in) {
     if (nPl_ >= p_.ndeb) { enterLockout(FaultPlausibility); return out_; }
     if (nFl_ >= p_.ndeb) { enterLockout(FaultCirculation); return out_; }
 
-    // during action of Operation: debounce counters
+    // during action of Operation, in the order of the chart label (the counters see the state of the
+    // previous sample, and out_.pump is still the previous sample's command until it is updated below)
     if (in.Tflow > p_.Tstb && in.Tflow <= p_.Tsmax) nOT_ += 1; else nOT_ = 0;
     if (in.Tflow < p_.Tsmin || in.Tflow > p_.Tsmax) nSR_ += 1; else nSR_ = 0;
     // the fan must run while the gas is open or the burner is purging after the burn (Ignition, Run, PostPurge)
@@ -98,20 +101,31 @@ Outputs BurnerSequence::step(const Inputs& in) {
     if ((s == State::Ignition || s == State::Run || s == State::PostPurge) && in.fanrpm < p_.rpmok) nFan_ += 1; else nFan_ = 0;
     // no flame signal may be present where the gas is closed (Idle, PrePurge, PostPurge, Wait)
     if ((s == State::Idle || s == State::PrePurge || s == State::PostPurge || s == State::Wait) && in.flameok > 0) nFF_ += 1; else nFF_ = 0;
-    // plausibility: while the burner runs the flow temperature cannot be far below the return temperature
-    if (s == State::Run && in.Tflow < in.Tret - p_.dTpl) nPl_ += 1; else nPl_ = 0;
-    // circulation: the pump was commanded on (out_.pump is still the previous sample's command, like the
-    // one-sample delayed flow feedback) while the burner purges, ignites or runs, but no flow is seen
-    if ((s == State::PrePurge || s == State::Ignition || s == State::Run) && out_.pump > 0 && in.flowfb < 0.5) nFl_ += 1; else nFl_ = 0;
-    // pump: runs while there is a heat request, and for the overrun time after the gas was closed
-    if (s == State::Ignition || s == State::Run) npo_ = 0;
-    else if (npo_ < ticksFor(p_.tpumpoverrun)) npo_ += 1;
-    out_.pump = (in.Qreq > 0 || npo_ < ticksFor(p_.tpumpoverrun)) ? 1.0 : 0.0;
     // water pressure: out of the stop band for ndeb samples blocks the burner, back inside the start band releases it
     if (in.pwater < p_.pstopmin || in.pwater > p_.pstopmax) nP_ += 1; else nP_ = 0;
     if (nP_ >= p_.ndeb) pok_ = false;
     else if (in.pwater >= p_.pstartmin && in.pwater <= p_.pstartmax) pok_ = true;
-    out_.fault = pok_ ? FaultNone : FaultPressure;        // not latching: goes away with the pressure
+    // fault output: 7 while the pressure is not ok (not latching), else warning 11 after repeated
+    // no-flow events with the burner off (uses the event count of the previous sample), else 0
+    if (!pok_) out_.fault = FaultPressure;
+    else if (nFoev_ >= p_.nflowwarn) out_.fault = FaultFlowWarning;
+    else out_.fault = FaultNone;
+    // plausibility: while the burner runs the flow temperature cannot be far below the return temperature
+    if (s == State::Run && in.Tflow < in.Tret - p_.dTpl) nPl_ += 1; else nPl_ = 0;
+    // circulation: the pump was commanded on (previous sample, like the one-sample delayed flow feedback)
+    // while the burner purges, ignites or runs, but no flow is seen
+    if ((s == State::PrePurge || s == State::Ignition || s == State::Run) && out_.pump > 0 && in.flowfb < 0.5) nFl_ += 1; else nFl_ = 0;
+    // the same with the burner off (pump overrun): no lockout, an event is counted once per no-flow period
+    if ((s == State::Idle || s == State::PostPurge || s == State::Wait) && out_.pump > 0 && in.flowfb < 0.5) {
+        if (nFo_ <= p_.ndeb) nFo_ += 1;
+        if (nFo_ == p_.ndeb) nFoev_ += 1;
+    } else {
+        nFo_ = 0;
+    }
+    // pump: runs while there is a heat request, and for the overrun time after the gas was closed
+    if (s == State::Ignition || s == State::Run) npo_ = 0;
+    else if (npo_ < ticksFor(p_.tpumpoverrun)) npo_ += 1;
+    out_.pump = (in.Qreq > 0 || npo_ < ticksFor(p_.tpumpoverrun)) ? 1.0 : 0.0;
     rstprev_ = in.rst;
 
     switch (state_) {

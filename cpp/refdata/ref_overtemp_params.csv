@@ -22,3 +22,4 @@ pstopmax,2.8
 pstartmax,2.5
 dTpl,5
 tpumpoverrun,180
+nflowwarn,3

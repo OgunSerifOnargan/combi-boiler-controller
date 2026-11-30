@@ -8,7 +8,8 @@ namespace boiler {
 enum class State : int { Idle = 0, PrePurge = 1, Ignition = 2, Run = 3, PostPurge = 4, Wait = 5, Lockout = 6 };
 
 // Fault codes (same as the Simulink output "fault")
-enum Fault : int { FaultNone = 0, FaultOverTemp = 1, FaultSensor = 2, FaultIgnition = 3, FaultFlameLoss = 4, FaultFalseFlame = 5, FaultFan = 6, FaultPressure = 7, FaultStb = 8, FaultPlausibility = 9, FaultCirculation = 10 };
+enum Fault : int { FaultNone = 0, FaultOverTemp = 1, FaultSensor = 2, FaultIgnition = 3, FaultFlameLoss = 4, FaultFalseFlame = 5, FaultFan = 6, FaultPressure = 7, FaultStb = 8, FaultPlausibility = 9, FaultCirculation = 10,
+                   FaultFlowWarning = 11 };  // 11: warning only, does not lock
 
 struct Params {
     double Ts         = 0.1;     // s, chart sample time
@@ -35,6 +36,7 @@ struct Params {
     double pstartmax  = 2.5;     // bar, the burner may run again below this pressure
     double tpumpoverrun = 180.0; // s, the pump keeps running this long after the gas was closed (and after a lockout)
     double dTpl       = 5.0;     // K, in Run the flow temperature may be at most this much below the return temperature
+    int    nflowwarn  = 3;       // no-flow events with the burner off (pump overrun) since power-up, from this count on warning 11
 };
 
 struct Inputs {
@@ -95,6 +97,8 @@ private:
     long    npo_    = 0;      // samples since the gas was closed (pump overrun counter)
     int     nPl_    = 0;      // samples in Run the flow temperature was implausibly far below the return temperature
     int     nFl_    = 0;      // samples the pump was commanded on (PrePurge, Ignition, Run) without flow feedback
+    int     nFo_    = 0;      // samples the pump was commanded on with the burner off (Idle, PostPurge, Wait) without flow, saturates at ndeb + 1
+    int     nFoev_  = 0;      // no-flow events with the burner off since power-up (not cleared by a reset)
     bool    pok_    = false;  // water pressure allows the burner (with hysteresis); not a latching fault
     int     nrst_   = 0;      // resets accepted so far
     double  rstprev_ = 0.0;   // reset input of the previous sample (edge detection)

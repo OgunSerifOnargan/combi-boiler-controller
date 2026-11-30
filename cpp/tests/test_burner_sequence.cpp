@@ -1,5 +1,5 @@
 // Unit tests of the C++ burner sequence. The scenarios mirror testseq.m / testburner.m
-// (REQ-BS-001 ... 025, REQ-BR-001 ... 002).
+// (REQ-BS-001 ... 027, REQ-BR-001 ... 002).
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -420,6 +420,82 @@ TEST(BurnerSequence, NoCirculationIgnoresShortDipAndOverrun) {
         for (int k = 0; k < 30; ++k) seq.step(in);
         EXPECT_EQ(seq.outputs().stateid, 1);                          // still purging, no lockout
         EXPECT_EQ(seq.outputs().fault, FaultNone);
+    }
+}
+
+// Runs the chart for T seconds with the flow feedback given directly by `inputs(t)` (no pump model).
+// The flame follows the gas of the previous sample, the fan speed is constant (from `inputs`).
+template <class F>
+std::vector<Outputs> runFlow(BurnerSequence& seq, const Params& p, double T, F inputs) {
+    std::vector<Outputs> log;
+    const long n = static_cast<long>(T / p.Ts + 0.5);
+    double gasPrev = 0.0;
+    for (long k = 0; k <= n; ++k) {
+        Inputs in = inputs(k * p.Ts);
+        in.flameok = (in.flameok > 0 && gasPrev > 0) ? 1.0 : 0.0;
+        const Outputs o = seq.step(in);
+        gasPrev = o.gas;
+        log.push_back(o);
+    }
+    return log;
+}
+
+// REQ-BS-026, REQ-BS-027: no flow while the pump runs with the burner off (overrun) is counted as an event
+// (1 s debounce, once per no-flow period). From the nflowwarn-th event (3) on the fault output shows the
+// warning 11; the chart does not lock and the burner still starts. The count survives a lockout and reset.
+TEST(BurnerSequence, OverrunNoFlowWarningAfterThreeEvents) {
+    Params p; BurnerSequence seq(p);
+    // heat request until 20 s: Run, gas closed at about 30 s (tminon), overrun until about 210 s.
+    // No-flow periods in the overrun: 0.5 s at 45 s (too short), 5 s at 50 s (one event), 1.5 s at 60 s
+    // and at 70 s. Heat request again from 220 s (pump healthy). STB trips at 300 s, closes at 305 s,
+    // reset pulse at 310 s.
+    auto log = runFlow(seq, p, 400, [](double t) {
+        Inputs in; in.Tflow = 40; in.Tret = 30; in.flameok = 1; in.fanrpm = 3000; in.pwater = 1.5;
+        in.Qreq = (t < 20.0 || t >= 220.0) ? 5000 : 0;
+        const bool noflow = (t >= 45.0 && t < 45.5) || (t >= 50.0 && t < 55.0) || (t >= 60.0 && t < 61.5) || (t >= 70.0 && t < 71.5);
+        in.flowfb = noflow ? 0 : 1;
+        in.stb = (t >= 300.0 && t < 305.0) ? 1 : 0;
+        in.rst = (t >= 310.0 && t < 311.0) ? 1 : 0;
+        return in; });
+    auto at = [&](double t) { return log[static_cast<size_t>(t / p.Ts + 0.5)]; };
+    EXPECT_EQ(at(44.0).stateid, 4);                               // gas closed at 36.1 s: the no-flow periods are in
+    EXPECT_EQ(at(50.0).stateid, 5);                               // the overrun (PostPurge, then Wait)
+    EXPECT_EQ(at(48.0).fault, FaultNone);                         // 0.5 s dip: no event
+    EXPECT_EQ(at(58.0).fault, FaultNone);                         // 5 s without flow: one event only
+    EXPECT_EQ(at(65.0).fault, FaultNone);                         // second event: no warning yet
+    EXPECT_EQ(at(70.8).fault, FaultNone);                         // third period, but not yet 1 s long
+    EXPECT_EQ(at(71.0).fault, FaultFlowWarning);                  // third event (10th sample at 70.9 s): warning
+    for (size_t k = 0; k < 3000; ++k) ASSERT_NE(log[k].stateid, 6) << k;    // never a lockout before the STB trips (300 s)
+    EXPECT_EQ(at(250.0).stateid, 3);                              // the burner still starts and runs
+    EXPECT_EQ(at(250.0).fault, FaultFlowWarning);                 // with the warning shown
+    EXPECT_EQ(at(302.0).fault, FaultStb);                         // a lockout shows its own code
+    EXPECT_NE(at(320.0).stateid, 6);                              // released by the reset
+    EXPECT_EQ(at(320.0).fault, FaultFlowWarning);                 // the warning is back: kept since power-up
+}
+
+TEST(BurnerSequence, OverrunNoFlowTwoEventsGiveNoWarningAndPressureHasPriority) {
+    Params p;
+    {   // two events only
+        BurnerSequence seq(p);
+        auto log = runFlow(seq, p, 100, [](double t) {
+            Inputs in; in.Tflow = 40; in.Tret = 30; in.flameok = 1; in.fanrpm = 3000; in.pwater = 1.5;
+            in.Qreq = (t < 20.0) ? 5000 : 0;
+            in.flowfb = ((t >= 50.0 && t < 52.0) || (t >= 60.0 && t < 62.0)) ? 0 : 1;
+            return in; });
+        for (const auto& o : log) { EXPECT_EQ(o.fault, FaultNone); EXPECT_NE(o.stateid, 6); }
+    }
+    {   // warning active, then the water pressure drops: the fault output shows 7, back to 11 after it recovers
+        Params q = p; q.nflowwarn = 1;
+        BurnerSequence seq(q);
+        auto log = runFlow(seq, q, 120, [](double t) {
+            Inputs in; in.Tflow = 40; in.Tret = 30; in.flameok = 1; in.fanrpm = 3000;
+            in.Qreq = (t < 20.0) ? 5000 : 0;
+            in.flowfb = (t >= 50.0 && t < 52.0) ? 0 : 1;
+            in.pwater = (t >= 80.0 && t < 90.0) ? 0.3 : 1.5;
+            return in; });
+        EXPECT_EQ(log[700].fault, FaultFlowWarning);              // 70 s
+        EXPECT_EQ(log[850].fault, FaultPressure);                 // 85 s
+        EXPECT_EQ(log[1100].fault, FaultFlowWarning);             // 110 s
     }
 }
 
