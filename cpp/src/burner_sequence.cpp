@@ -62,7 +62,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
     if (state_ == State::Lockout) {
         // Lockout -> Operation [rst > 0 && rstprev <= 0 && nrst < nrstmax]{nrst = nrst + 1;}
         // (rising edge only, limited number of resets); default transition of Operation -> Idle
-        if (in.rst > 0 && rstprev_ <= 0 && nrst_ < p_.nrstmax) {
+        if (in.rst > 0 && rstprev_ <= 0 && nrst_ < p_.nrstmax && in.stb <= 0) {
             nrst_ += 1;
             out_.fault = FaultNone;
             nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; pok_ = false;
@@ -81,6 +81,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
     if (nSR_ >= p_.ndeb) { enterLockout(FaultSensor);   return out_; }
     if (nFan_ >= p_.ndeb) { enterLockout(FaultFan);     return out_; }
     if (nFF_ >= p_.ndeb) { enterLockout(FaultFalseFlame); return out_; }
+    if (in.stb > 0)      { enterLockout(FaultStb);        return out_; }   // hardware limiter: at once, no debounce
 
     // during action of Operation: debounce counters
     if (in.Tflow > p_.Tstb && in.Tflow <= p_.Tsmax) nOT_ += 1; else nOT_ = 0;

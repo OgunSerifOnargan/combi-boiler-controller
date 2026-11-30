@@ -71,6 +71,8 @@ sc = {
   'presslow0',  'tset=60; tsetinit=60; tsetfinal=60; tpfail=0; pfail=0.3;',                        40
   'presslowrun','tset=60; tsetinit=60; tsetfinal=60; tpfail=100; pfail=0.3;',                    200
   'presshighrun','tset=60; tsetinit=60; tsetfinal=60; tpfail=100; pfail=3.0;',                   200
+  'stbopen',    'tset=60; tsetinit=60; tsetfinal=60; tstbopen=100;',                              130
+  'stbreset',   'tset=60; tsetinit=60; tsetfinal=60; tstbopen=100; trst=130;',                    160
 };
 
 try

@@ -1,4 +1,3 @@
-
 % init_params.m
 % Single parameter file for the whole repo.
 % Run it before opening or running isitici.slx or dhwplant.slx.
@@ -37,6 +36,7 @@ nrstmax      = 3;     % -, number of resets accepted since power-up, after that 
 tflamefail   = 1e9;   % s, time the flame signal drops to 0 (0 = no flame from the start, ignition failure)
 trst         = 1e9;   % s, time the reset input goes to 1
 tfalseflame  = 1e9;   % s, time a flame signal appears although the gas valve is closed (false flame, fault 5)
+tstbopen     = 1e9;   % s, time the contact of the hardware limiter (STB) opens (tripped, fault 8), 1e9 = never happens
 rstperiod    = 1e9;   % s, period of the reset pulses (1e9 = a single level that stays at 1)
 rstpw        = 10;    % %, width of a reset pulse in percent of rstperiod
 

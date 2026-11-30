@@ -1,11 +1,11 @@
 % testseq.m
-% MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-018
-% Faults are injected through the flame model (tflamefail: no flame, tfalseflame: false flame), the fan model (tfanfail: fan stops), the water pressure (tpfail, pfail)
+% MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-020
+% Faults are injected through the flame model (tflamefail: no flame, tfalseflame: false flame), the fan model (tfanfail: fan stops), the water pressure (tpfail, pfail), the hardware limiter (tstbopen)
 % and the reset pulses (trst, rstperiod, rstpw)
 % and through temporary changes of Tstb, Tsmax, Hoffch, Honch, tminon and the reset pulse parameters.
 % init_params is run before every scenario, so every scenario starts from the defaults.
 % State numbers (Stlog): 0 Idle, 1 PrePurge, 2 Ignition, 3 Run, 4 PostPurge, 5 Wait, 6 Lockout.
-% Fault numbers (Fltlog): 0 none, 1 over-temperature, 2 sensor fault, 3 ignition failure, 4 flame loss, 5 false flame, 6 fan fault, 7 water pressure (not latching: the fault goes away when the pressure is back).
+% Fault numbers (Fltlog): 0 none, 1 over-temperature, 2 sensor fault, 3 ignition failure, 4 flame loss, 5 false flame, 6 fan fault, 7 water pressure (not latching: the fault goes away when the pressure is back), 8 hardware limiter (STB) tripped.
 
 TOL = 0.25;     % s, timing tolerance (two chart samples)
 
@@ -197,6 +197,28 @@ for c = 1:size(cases, 1)
     report(cases{c, 1}, ok, sprintf('pressure %s (%.1f bar) at %d s: burner stopped after %.2f s (debounce 1 s), no lockout, fault = %d (expected 7), gas after stop = %.0f W', ...
         cases{c, 3}, pfail, tpfail, t_stop - tpfail, fl(end), gas_after));
 end
+
+%% scenario 18: the hardware limiter (STB) opens while the burner runs (REQ-BS-019)
+init_params; tset = 60; tsetinit = 60; tsetfinal = 60;
+tstbopen = 100;
+out = sim('isitici','StopTime','130');
+t_lock = first_time(out.Stlog, 6);
+fl = squeeze(out.Fltlog.Data);
+tg = out.Qgaslog.Time; qg = squeeze(out.Qgaslog.Data);
+gas_after = max([0; qg(tg >= t_lock + 0.5)]);
+ok = ~isnan(t_lock) && (t_lock - tstbopen) <= 0.2 && fl(end) == 8 && gas_after <= 1;
+report('REQ-BS-019', ok, sprintf('STB opens at %d s, lockout after %.2f s (max 0.2 s), fault = %d (expected 8), gas after lockout = %.0f W', ...
+    tstbopen, t_lock - tstbopen, fl(end), gas_after));
+
+%% scenario 19: a reset does not release the lockout while the STB is still tripped (REQ-BS-020)
+init_params; tset = 60; tsetinit = 60; tsetfinal = 60;
+tstbopen = 100; trst = 130;      % reset input goes to 1 at 130 s, the STB stays open
+out = sim('isitici','StopTime','160');
+t = out.Stlog.Time; s = squeeze(out.Stlog.Data);
+t_lock = first_time(out.Stlog, 6);
+ok = ~isnan(t_lock) && all(s(t >= t_lock) == 6);
+report('REQ-BS-020', ok, sprintf('locked at %.1f s by the STB, reset at %d s while the STB is open: still locked at %d s', ...
+    t_lock, trst, 160));
 fprintf('\n');
 
 function [tc, sc] = changes(ts)

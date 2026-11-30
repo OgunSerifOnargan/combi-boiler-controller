@@ -1,5 +1,5 @@
 // Unit tests of the C++ burner sequence. The scenarios mirror testseq.m / testburner.m
-// (REQ-BS-001 ... 018, REQ-BR-001 ... 002).
+// (REQ-BS-001 ... 020, REQ-BR-001 ... 002).
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -257,6 +257,37 @@ TEST(BurnerSequence, PressureLostInPrePurgeReturnsToIdle) {
     EXPECT_EQ(ch[0].state, 0); EXPECT_EQ(ch[1].state, 1); EXPECT_EQ(ch[2].state, 0);
     double gasMax = 0; for (const auto& o : log) gasMax = std::max(gasMax, o.gas);
     EXPECT_EQ(gasMax, 0.0);
+}
+
+// REQ-BS-019: the hardware limiter (STB) trips: lockout at once, from every state
+TEST(BurnerSequence, StbLocksAtOnce) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    auto ch = run(seq, p, 130, [](double t) { Inputs in = heat(); in.stb = (t >= 100.0) ? 1 : 0; return in; }, &log);
+    EXPECT_EQ(ch.back().state, 6);
+    EXPECT_LE(ch.back().t - 100.0, 0.15);
+    EXPECT_EQ(log.back().fault, FaultStb);
+    EXPECT_EQ(log.back().gas, 0);
+    BurnerSequence seq2(p);                                              // also when the burner is idle
+    std::vector<Outputs> log2;
+    auto ch2 = run(seq2, p, 30, [](double t) { Inputs in = heat(0); in.stb = (t >= 10.0) ? 1 : 0; return in; }, &log2);
+    EXPECT_EQ(ch2.back().state, 6);
+    EXPECT_EQ(log2.back().fault, FaultStb);
+}
+
+// REQ-BS-020: a reset does not release the lockout while the STB is open; after the STB has closed a
+// new rising edge of the reset input does
+TEST(BurnerSequence, StbBlocksReset) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    run(seq, p, 170, [](double t) {
+        Inputs in = heat();
+        in.stb = (t >= 100.0 && t < 150.0) ? 1 : 0;
+        in.rst = ((t >= 130.0 && t < 140.0) || t >= 160.0) ? 1 : 0;      // pulse while the STB is open, edge after it closed
+        return in; }, &log);
+    EXPECT_EQ(log[1450].stateid, 6);                                      // 145 s: reset at 130 s was ignored
+    EXPECT_EQ(log[1450].fault, FaultStb);
+    EXPECT_NE(log[1650].stateid, 6);                                      // 165 s: released by the edge at 160 s
 }
 
 // REQ-BS-009: a short glitch of the over-temperature or sensor condition does not lock the chart,

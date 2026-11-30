@@ -67,13 +67,15 @@ Gas power Qgas = Qreq / etanom (etanom = 0.975), limited to Qgasmax = 24.6 kW. H
 
 ## Burner sequence and protection (BS)
 
-Stateflow chart `BurnerSequence`, sample time 0.1 s. Parameters: prepurge 5 s, flame proving 1 s, ignition safety time 3 s, at most 3 ignition attempts, postpurge 10 s, minimum off time 60 s, minimum on time 30 s, over-temperature limit Tstb = 95 °C, valid sensor range -20 ... 130 °C, fault debounce time 1 s (10 samples), at most 3 resets (`nrstmax`), the fan counts as running at 2400 rpm or more (`rpmok`, 80 % of the nominal 3000 rpm), water pressure band 0.5 ... 2.8 bar for the burner to run (stop limits `pstopmin`, `pstopmax`), release inside 0.8 ... 2.5 bar (`pstartmin`, `pstartmax`). Faults are injected by the flame signal (`tflamefail`, `tfalseflame`), the fan (`tfanfail`), the water pressure (`tpfail`, `pfail`), the reset pulses (`trst`, `rstperiod`, `rstpw`) and by changing parameters for the scenario. Timing tolerance: 0.25 s (two samples).
+Stateflow chart `BurnerSequence`, sample time 0.1 s. Parameters: prepurge 5 s, flame proving 1 s, ignition safety time 3 s, at most 3 ignition attempts, postpurge 10 s, minimum off time 60 s, minimum on time 30 s, over-temperature limit Tstb = 95 °C, valid sensor range -20 ... 130 °C, fault debounce time 1 s (10 samples), at most 3 resets (`nrstmax`), the fan counts as running at 2400 rpm or more (`rpmok`, 80 % of the nominal 3000 rpm), water pressure band 0.5 ... 2.8 bar for the burner to run (stop limits `pstopmin`, `pstopmax`), release inside 0.8 ... 2.5 bar (`pstartmin`, `pstartmax`). Faults are injected by the flame signal (`tflamefail`, `tfalseflame`), the fan (`tfanfail`), the water pressure (`tpfail`, `pfail`), the hardware limiter (`tstbopen`), the reset pulses (`trst`, `rstperiod`, `rstpw`) and by changing parameters for the scenario. Timing tolerance: 0.25 s (two samples).
 
 The flame signal is simulated by a flame model: `flameok = (gas of the previous sample AND flame enable) OR false flame`. Faults are injected with `tflamefail` (the flame never lights or goes out) and `tfalseflame` (flame signal although the gas valve is closed).
 
 The fan speed follows the fan command with a first order lag (3000 rpm, time constant 1 s, assumptions). The fault `tfanfail` sets the target speed to 0 from that time on. The speed is an input of the chart (`fanrpm`).
 
 The water pressure is 1.5 bar (`pnom`) and changes to `pfail` at `tpfail` (0.3 bar = leak, 3.0 bar = overpressure). It is an input of the chart (`pwater`, in bar, as the driver layer delivers it). Pressure outside the allowed band is a blocking condition, not a lockout: fault output 7 while it lasts.
+
+The contact of the hardware limiter (STB) is an input of the chart (`stb`, 1 = tripped). It is 0 until `tstbopen`, then 1.
 
 | ID | Requirement | Test |
 |---|---|---|
@@ -95,7 +97,9 @@ The water pressure is 1.5 bar (`pnom`) and changes to `pfail` at `tpfail` (0.3 b
 | REQ-BS-016 | Water pressure below `pstopmin` from the start: the burner does not start, the chart stays in Idle, fault output 7, gas never opened. | testseq.m, `cpp/tests/test_burner_sequence.cpp`, back-to-back `presslow0` |
 | REQ-BS-017 | Water pressure drops below `pstopmin` while the burner runs: the gas is closed (PostPurge) within the debounce time (1 s, accepted window 0.8 ... 1.5 s), no lockout, fault output 7. A dip shorter than the debounce time is ignored (C++ unit test). | testseq.m, `cpp/tests/test_burner_sequence.cpp`, back-to-back `presslowrun` |
 | REQ-BS-018 | Water pressure rises above `pstopmax` while the burner runs: same reaction as REQ-BS-017. The burner starts again only when the pressure is back inside the start band (hysteresis, C++ unit test `PressureHysteresisAndRecovery`) and the fault output returns to 0. | testseq.m, `cpp/tests/test_burner_sequence.cpp`, back-to-back `presshighrun` |
+| REQ-BS-019 | The hardware limiter (STB) trips (`stb` = 1): the chart goes to Lockout with fault 8 in the same sample (at most 0.2 s), from every state, and the gas is closed. | testseq.m, `cpp/tests/test_burner_sequence.cpp` (also in Idle), back-to-back `stbopen` |
+| REQ-BS-020 | A reset does not release the lockout while the STB is still tripped. After the STB has closed, a new rising edge of the reset input releases it (C++ unit test). | testseq.m (reset while open), `cpp/tests/test_burner_sequence.cpp`, back-to-back `stbreset` |
 
 ## Not covered yet
 
-Pump overrun, frost protection, reset counter with a time window, independent safety sensor, glitch injection in the Simulink model. Valve feedback, valve proving and a gas pressure switch are not planned for a domestic combi boiler (see `docs/hardware_interface.md`). See the "Known limitations" section in the README.
+Pump overrun, frost protection, reset counter with a time window, temperature sensor plausibility checks, glitch injection in the Simulink model. Valve feedback, valve proving and a gas pressure switch are not planned for a domestic combi boiler (see `docs/hardware_interface.md`). See the "Known limitations" section in the README.

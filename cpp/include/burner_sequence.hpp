@@ -8,7 +8,7 @@ namespace boiler {
 enum class State : int { Idle = 0, PrePurge = 1, Ignition = 2, Run = 3, PostPurge = 4, Wait = 5, Lockout = 6 };
 
 // Fault codes (same as the Simulink output "fault")
-enum Fault : int { FaultNone = 0, FaultOverTemp = 1, FaultSensor = 2, FaultIgnition = 3, FaultFlameLoss = 4, FaultFalseFlame = 5, FaultFan = 6, FaultPressure = 7 };
+enum Fault : int { FaultNone = 0, FaultOverTemp = 1, FaultSensor = 2, FaultIgnition = 3, FaultFlameLoss = 4, FaultFalseFlame = 5, FaultFan = 6, FaultPressure = 7, FaultStb = 8 };
 
 struct Params {
     double Ts         = 0.1;     // s, chart sample time
@@ -43,6 +43,7 @@ struct Inputs {
     double rst     = 0.0;  // > 0: reset request
     double fanrpm  = 0.0;  // rpm, fan speed (the driver layer converts the tach pulses)
     double pwater  = 0.0;  // bar, water pressure (the driver layer converts the sensor signal)
+    double stb     = 0.0;  // > 0: the hardware limiter (STB) has tripped (contact open)
 };
 
 struct Outputs {
