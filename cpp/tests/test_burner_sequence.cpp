@@ -1,0 +1,154 @@
+// Unit tests of the C++ burner sequence. The scenarios mirror testseq.m / testburner.m
+// (REQ-BS-001 ... 008, REQ-BR-001 ... 002).
+#include <gtest/gtest.h>
+
+#include <vector>
+
+#include "burner.hpp"
+#include "burner_sequence.hpp"
+
+using namespace boiler;
+
+namespace {
+
+struct Change { double t; int state; };
+
+// Runs the chart for T seconds. `inputs(t)` returns the inputs at time t.
+template <class F>
+std::vector<Change> run(BurnerSequence& seq, const Params& p, double T, F inputs,
+                        std::vector<Outputs>* log = nullptr) {
+    std::vector<Change> ch;
+    const long n = static_cast<long>(T / p.Ts + 0.5);
+    for (long k = 0; k <= n; ++k) {
+        const double t = k * p.Ts;
+        const Outputs o = seq.step(inputs(t));
+        if (log) log->push_back(o);
+        if (ch.empty() || ch.back().state != o.stateid) ch.push_back({t, o.stateid});
+    }
+    return ch;
+}
+
+Inputs heat(double Qreq = 5000, double Tflow = 40) {
+    Inputs in; in.Qreq = Qreq; in.Tflow = Tflow; in.Tret = Tflow - 10; in.flameok = 1; return in;
+}
+
+}  // namespace
+
+// REQ-BS-001
+TEST(BurnerSequence, StartSequence) {
+    Params p; BurnerSequence seq(p);
+    auto ch = run(seq, p, 30, [](double) { return heat(); });
+    ASSERT_GE(ch.size(), 4u);
+    EXPECT_EQ(ch[0].state, 0); EXPECT_EQ(ch[1].state, 1); EXPECT_EQ(ch[2].state, 2); EXPECT_EQ(ch[3].state, 3);
+    EXPECT_NEAR(ch[2].t - ch[1].t, p.tprepurge, 0.25);
+    EXPECT_NEAR(ch[3].t - ch[2].t, p.tflame, 0.25);
+}
+
+// REQ-BS-002
+TEST(BurnerSequence, IgnitionFailureLeadsToLockout) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    auto ch = run(seq, p, 40, [](double) { Inputs in = heat(); in.flameok = 0; return in; }, &log);
+    const std::vector<int> expected = {0, 1, 2, 1, 2, 1, 2, 6};
+    ASSERT_EQ(ch.size(), expected.size());
+    for (size_t i = 0; i < expected.size(); ++i) EXPECT_EQ(ch[i].state, expected[i]) << i;
+    EXPECT_EQ(log.back().fault, FaultIgnition);
+}
+
+// REQ-BS-003
+TEST(BurnerSequence, FlameLossInRunLeadsToLockout) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    auto ch = run(seq, p, 330, [](double t) { Inputs in = heat(); in.flameok = (t < 300) ? 1 : 0; return in; }, &log);
+    EXPECT_EQ(ch.back().state, 6);
+    EXPECT_NEAR(ch.back().t, 300.0, 1.0);
+    EXPECT_EQ(log.back().fault, FaultFlameLoss);
+    EXPECT_EQ(log.back().gas, 0);
+}
+
+// REQ-BS-004 and REQ-BS-005: fast cycling (request on and off every 40 s)
+TEST(BurnerSequence, AntiCyclingAndMinimumBurnTime) {
+    Params p; p.tminon = 100; BurnerSequence seq(p);
+    auto ch = run(seq, p, 1200, [](double t) { return heat((static_cast<long>(t / 40) % 2 == 0) ? 5000 : 0); });
+    int bursts = 0;
+    for (size_t j = 1; j < ch.size(); ++j) {
+        if (ch[j].state == 4 && ch[j - 1].state == 3) {              // Run ended
+            ++bursts;
+            EXPECT_GE(ch[j].t - ch[j - 1].t, p.tminon - 0.25);        // burn time
+            for (size_t k = j + 1; k < ch.size(); ++k) {
+                if (ch[k].state == 2) { EXPECT_GE(ch[k].t - ch[j].t, p.tminoff - 0.25); break; }  // gas closed
+            }
+        }
+    }
+    EXPECT_GE(bursts, 2);
+}
+
+// REQ-BS-006
+TEST(BurnerSequence, OverTemperature) {
+    Params p; p.Tstb = 50; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    run(seq, p, 20, [](double t) { return heat(5000, 20 + 3 * t); }, &log);
+    EXPECT_EQ(log.back().stateid, 6);
+    EXPECT_EQ(log.back().fault, FaultOverTemp);
+    EXPECT_EQ(log.back().gas, 0);
+}
+
+// REQ-BS-007
+TEST(BurnerSequence, SensorOutOfRange) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    run(seq, p, 10, [](double t) { return heat(5000, t < 5 ? 40 : 140); }, &log);
+    EXPECT_EQ(log.back().stateid, 6);
+    EXPECT_EQ(log.back().fault, FaultSensor);
+}
+
+// REQ-BS-008
+TEST(BurnerSequence, ResetLeavesLockout) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    auto ch = run(seq, p, 40, [](double t) {
+        Inputs in = heat(); in.flameok = (t < 20) ? 1 : 0; in.rst = (t >= 30) ? 1 : 0; return in; }, &log);
+    bool lock = false, left = false;
+    for (const auto& c : ch) {
+        if (c.state == 6) lock = true;
+        else if (lock && !left) { left = true; EXPECT_NEAR(c.t, 30.0, 0.5); }   // first change after the lockout
+    }
+    EXPECT_TRUE(lock); EXPECT_TRUE(left);
+}
+
+// Run state power limits
+TEST(BurnerSequence, RunPowerLimits) {
+    Params p;
+    auto stateRun = [&](double Qreq, double Tflow, double Tret) {
+        BurnerSequence seq(p);
+        Outputs o;
+        for (long k = 0; k < 120; ++k) o = seq.step(heat(Qreq, 40));          // reach Run
+        o = seq.step(heat(Qreq, 40));
+        Inputs in = heat(Qreq, Tflow); in.Tret = Tret;
+        return seq.step(in).Qout;
+    };
+    EXPECT_NEAR(stateRun(5000, 40, 35), 5000, 1e-9);                          // passes through
+    EXPECT_NEAR(stateRun(100000, 40, 35), p.Qmax, 1e-9);                      // upper limit
+    EXPECT_NEAR(stateRun(1000, 40, 35), p.Qmin, 1e-9);                        // lower limit
+    EXPECT_NEAR(stateRun(10000, 92.5, 80), 10000 * 2.5 / 5.0, 1e-9);          // derating above Tlimit
+    EXPECT_NEAR(stateRun(10000, 60, 20), p.Qmin, 1e-9);                       // flow - return > dTmax
+}
+
+// REQ-BR-001 and REQ-BR-002
+TEST(Burner, GasPower) {
+    EXPECT_NEAR(gasPower(9750), 10000, 1e-9);
+    EXPECT_NEAR(gasPower(20000), 20000 / 0.975, 1e-9);
+    EXPECT_NEAR(gasPower(24000), 24600, 1e-9);                       // 24615 W would exceed Qgasmax
+    EXPECT_NEAR(gasPower(1e6), 24600, 1e-9);
+    EXPECT_NEAR(gasPower(0), 0, 1e-12);
+    EXPECT_NEAR(gasPower(-100), 0, 1e-12);
+}
+
+TEST(Burner, Efficiency) {
+    EXPECT_NEAR(efficiency(20), 1.02, 1e-12);
+    EXPECT_NEAR(efficiency(30), 1.02, 1e-12);
+    EXPECT_NEAR(efficiency(42.5), 0.9975, 1e-12);
+    EXPECT_NEAR(efficiency(55), 0.975, 1e-12);
+    EXPECT_NEAR(efficiency(90), 0.975, 1e-12);
+    EXPECT_NEAR(heatPower(10000, 30), 10200, 1e-9);
+}

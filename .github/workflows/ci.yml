@@ -1,0 +1,28 @@
+name: C++ tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        config:
+          - name: release
+            flags: ""
+          - name: sanitizers
+            flags: "-fsanitize=address,undefined -fno-omit-frame-pointer"
+    name: ${{ matrix.config.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: >
+          cmake -S cpp -B build -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS="${{ matrix.config.flags }}"
+      - name: Build
+        run: cmake --build build -j 2
+      - name: Test (unit tests and back-to-back against the Simulink reference data)
+        run: ctest --test-dir build --output-on-failure

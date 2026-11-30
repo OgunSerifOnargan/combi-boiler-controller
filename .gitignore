@@ -2,3 +2,5 @@ slprj/
 *.slxc
 *.asv
 *.autosave
+.DS_Store
+build/

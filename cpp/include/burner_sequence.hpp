@@ -1,0 +1,79 @@
+// burner_sequence.hpp
+// C++ implementation of the Stateflow chart "BurnerSequence" (see docs/burner_sequence.png).
+// Plain C++17, no dynamic memory, one call of step() per chart sample (Ts).
+#pragma once
+
+namespace boiler {
+
+enum class State : int { Idle = 0, PrePurge = 1, Ignition = 2, Run = 3, PostPurge = 4, Wait = 5, Lockout = 6 };
+
+// Fault codes (same as the Simulink output "fault")
+enum Fault : int { FaultNone = 0, FaultOverTemp = 1, FaultSensor = 2, FaultIgnition = 3, FaultFlameLoss = 4 };
+
+struct Params {
+    double Ts         = 0.1;     // s, chart sample time
+    double tprepurge  = 5.0;     // s
+    double tflame     = 1.0;     // s, flame proving time
+    double tignsafety = 3.0;     // s, ignition safety time
+    int    nmax       = 3;       // ignition attempts
+    double tpostpurge = 10.0;    // s
+    double tminoff    = 60.0;    // s, anti-cycling hold
+    double tminon     = 30.0;    // s, minimum burn time
+    double Tstb       = 95.0;    // degC, over-temperature limit
+    double Tlimit     = 90.0;    // degC, start of power derating
+    double dTmax      = 30.0;    // K, maximum flow minus return
+    double Tsmin      = -20.0;   // degC, valid sensor range
+    double Tsmax      = 130.0;   // degC
+    double Qmin       = 2400.0;  // W, minimum modulated power
+    double Qmax       = 24000.0; // W, maximum power
+};
+
+struct Inputs {
+    double Qreq    = 0.0;  // W, power request from the controller
+    double Tflow   = 0.0;  // degC, flow temperature (sensor reading)
+    double Tret    = 0.0;  // degC, return temperature
+    double flameok = 0.0;  // > 0: flame detected
+    double rst     = 0.0;  // > 0: reset request
+};
+
+struct Outputs {
+    double Qout    = 0.0;  // W, power released to the burner
+    double fan     = 0.0;
+    double gas     = 0.0;
+    double ignitor = 0.0;
+    int    fault   = FaultNone;
+    int    stateid = 0;    // State as integer
+};
+
+class BurnerSequence {
+public:
+    explicit BurnerSequence(const Params& p = Params());
+
+    // One chart sample. The first call only initialises the chart (default transitions),
+    // like the first execution of the Simulink chart.
+    Outputs step(const Inputs& in);
+
+    State state() const { return state_; }
+    const Outputs& outputs() const { return out_; }
+
+private:
+    long ticksFor(double seconds) const;
+    bool after(double seconds) const { return ticks_ >= ticksFor(seconds); }
+
+    void enterIdle();
+    void enterPrePurge();
+    void enterIgnition();
+    void enterRun();
+    void enterPostPurge();
+    void enterWait();
+    void enterLockout(int faultCode);
+
+    Params  p_;
+    State   state_  = State::Idle;
+    Outputs out_;
+    long    ticks_  = 0;      // samples since the active state was entered
+    int     ntry_   = 0;      // ignition attempts
+    bool    started_ = false;
+};
+
+}  // namespace boiler
