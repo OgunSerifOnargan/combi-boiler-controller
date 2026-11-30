@@ -1,5 +1,7 @@
 # Combi boiler controller
 
+[![C++ tests](https://github.com/OgunSerifOnargan/combi-boiler-controller/actions/workflows/ci.yml/badge.svg)](https://github.com/OgunSerifOnargan/combi-boiler-controller/actions/workflows/ci.yml)
+
 A Simulink model of the control software of a combi boiler (heating circuit and domestic hot water), built step by step by hand as a learning and portfolio project. The scope is the control software only: controllers, burner modulation, burner sequence and protection (Stateflow), setpoint generation, requirements and tests. No hardware design.
 
 Everything is built by hand in Simulink and Stateflow and verified by automated model-in-the-loop (MIL) tests with traceable requirement IDs (see `requirements/REQUIREMENTS.md`). Assumptions that are not taken from a datasheet are marked as assumptions in the text.
@@ -22,6 +24,9 @@ Everything is built by hand in Simulink and Stateflow and verified by automated 
 | `testdhw.m` | MIL test, domestic hot water, REQ-DHW-001 ... 007 |
 | `testburner.m` | MIL test, burner gas interface, REQ-BR-001 ... 002 |
 | `testseq.m` | MIL test, burner sequence and protection with fault injection, REQ-BS-001 ... 008 |
+| `export_ref.m` | Logs the chart inputs and outputs of the Simulink model in 6 scenarios to `cpp/refdata/` |
+| `cpp/` | C++17 implementation of the burner sequence and the burner gas calculation, unit tests and back-to-back test (GoogleTest, CMake) |
+| `.github/workflows/ci.yml` | Continuous integration: build and test, once as release and once with AddressSanitizer and UBSan |
 | `requirements/REQUIREMENTS.md` | Requirements with IDs |
 | `docs/` | Diagram images of the models |
 
@@ -42,6 +47,16 @@ testseq              % burner sequence and protection (fault injection)
 ```
 
 Each test prints `PASS` or `FAIL` per requirement. The tests call `init_params` themselves and then override the scenario values, so they can be run in any order. After a test, run `init_params` again before simulating a model by hand.
+
+### C++ tests
+
+```bash
+cmake -S cpp -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+Requirements: CMake 3.16 or newer and a C++17 compiler. GoogleTest is downloaded by CMake. No MATLAB is needed for the C++ tests; the Simulink reference data is stored in `cpp/refdata/`.
 
 ## Design overview
 
@@ -114,6 +129,24 @@ In mode 2 the room drifts when the house is leakier than the curve assumes. In m
 
 Burner power is either 0 or between `Qmin = Qmax / turndown` and `Qmax` (default turndown 1:10, Qmax = 24 kW).
 
+## C++ implementation and back-to-back test
+
+The burner sequence chart and the burner gas calculation are re-implemented by hand in C++17 (`cpp/include/burner_sequence.hpp`, `cpp/src/burner_sequence.cpp`, `cpp/include/burner.hpp`). The code has no dynamic memory, no exceptions and no dependencies, and is called once per chart sample: `Outputs step(const Inputs&)`. `after(n, sec)` of the chart is a tick counter compared with n / Ts, so there is no floating point drift. The library is compiled with `-Wall -Wextra -Wpedantic -Werror`.
+
+How it is checked:
+
+1. **Unit tests** (`cpp/tests/test_burner_sequence.cpp`): the scenarios of `testseq.m` and `testburner.m` (REQ-BS-001 ... 008, REQ-BR-001 ... 002), plus the power limits in state Run (upper and lower limit, derating above `Tlimit`, reduction at a large flow-return difference).
+2. **Back-to-back test** (`cpp/tests/test_back_to_back.cpp`): `export_ref.m` runs the Simulink model in 6 scenarios (normal start, ignition failure, flame loss with reset, fast cycling, over-temperature, sensor range) and logs the inputs and outputs of the chart at every sample. The C++ chart gets the same inputs and must produce the same outputs (state, fault, fan, gas, ignitor, power) in every sample. All 6 scenarios match over more than 19000 samples.
+3. **CI** (`.github/workflows/ci.yml`): on every push, build and run all tests, once as a normal build and once with AddressSanitizer and UndefinedBehaviorSanitizer.
+
+If the chart is changed, run `export_ref.m` again, adapt the C++ code and run the tests. The back-to-back test shows immediately where the two implementations differ.
+
+Scope and limits of the C++ part:
+
+- Only the burner sequence and the burner gas calculation are ported. The PI controller, the setpoint generator and the plant are not (the plant stays a simulation model).
+- The code is checked on a PC (Linux and macOS), not on a microcontroller. There is no hardware layer: the inputs and outputs of `step()` are plain numbers, a driver layer for ADC, valves, fan and flame sensing is not part of this project.
+- The reference data comes from this model; it proves that the C++ code behaves like the chart, not that the chart is right. That is the job of the requirement tests above.
+
 ## Test results (current, all PASS)
 
 | Area | Result |
@@ -147,6 +180,7 @@ Burner power is either 0 or between `Qmin = Qmax / turndown` and `Qmax` (default
 - **The reset is a level, not a pulse:** in the test the `rst` signal stays 1 after 330 s, so a new lockout would be reset immediately. A real reset must be edge-triggered with a limited number of resets.
 - **Flame signal and reset are test inputs:** there is no flame sensor model. Faults are injected by Step blocks.
 - **Not implemented:** pump overrun (`tpumpoverrun` exists in `init_params.m` but is not used), frost protection, user shift on the heating curve, mode manager, rate limiter on the power request.
+- **C++ port covers the burner sequence and the burner gas calculation only;** the PI controller is not ported yet.
 - **Stateflow trial:** the chart was built with a trial licence; the picture in `docs/burner_sequence.png` is the design diagram of the chart.
 - Robustness against +/-30 % radiator parameters is not verified yet (only +30 % `UAh` of the house is, in `test_room.m`).
 - DHW: no flow sensor error or noise model, no transport delay, no preheat mode. The PI is tuned for 8 L/min; at very low flow the cold-start overshoot reaches about 3 K (gain scheduling is planned).
@@ -155,4 +189,4 @@ Burner power is either 0 or between `Qmin = Qmax / turndown` and `Qmax` (default
 
 ## Planned
 
-C++ implementation of the controller and the sequence with unit tests and back-to-back comparison against the model, static analysis and continuous integration; pump overrun and frost protection; user shift on the heating curve; burner request state machine for the DHW path.
+C++ port of the PI controller and the setpoint generator, static analysis (clang-tidy, MISRA-style rules); pump overrun and frost protection; user shift on the heating curve; burner request state machine for the DHW path.
