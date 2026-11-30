@@ -33,6 +33,7 @@ struct Params {
     double pstartmin  = 0.8;     // bar, the burner may run again above this pressure
     double pstopmax   = 2.8;     // bar, above this water pressure the burner must not run
     double pstartmax  = 2.5;     // bar, the burner may run again below this pressure
+    double tpumpoverrun = 180.0; // s, the pump keeps running this long after the gas was closed (and after a lockout)
     double dTpl       = 5.0;     // K, in Run the flow temperature may be at most this much below the return temperature
 };
 
@@ -52,6 +53,7 @@ struct Outputs {
     double fan     = 0.0;
     double gas     = 0.0;
     double ignitor = 0.0;
+    double pump    = 0.0;  // pump command (demand or overrun)
     int    fault   = FaultNone;
     int    stateid = 0;    // State as integer
 };
@@ -89,6 +91,7 @@ private:
     int     nFan_   = 0;      // samples the fan was too slow in a row (only where it must run)
     int     nFF_    = 0;      // samples a flame signal was present with the gas closed in a row
     int     nP_     = 0;      // samples the water pressure was outside the stop band in a row
+    long    npo_    = 0;      // samples since the gas was closed (pump overrun counter)
     int     nPl_    = 0;      // samples in Run the flow temperature was implausibly far below the return temperature
     bool    pok_    = false;  // water pressure allows the burner (with hysteresis); not a latching fault
     int     nrst_   = 0;      // resets accepted so far

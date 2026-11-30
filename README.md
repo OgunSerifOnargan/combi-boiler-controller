@@ -23,7 +23,7 @@ Everything is built by hand in Simulink and Stateflow and verified by automated 
 | `test_room.m` | MIL test, room temperature control over 24 h, REQ-RM-001 ... 003 |
 | `testdhw.m` | MIL test, domestic hot water, REQ-DHW-001 ... 007 |
 | `testburner.m` | MIL test, burner gas interface, REQ-BR-001 ... 002 |
-| `testseq.m` | MIL test, burner sequence and protection with fault injection, REQ-BS-001 ... 008, 010 ... 021 |
+| `testseq.m` | MIL test, burner sequence and protection with fault injection, REQ-BS-001 ... 008, 010 ... 023 |
 | `export_ref.m` | Logs the chart inputs and outputs of the Simulink model in 18 scenarios to `cpp/refdata/` |
 | `cpp/` | C++17 implementation of the burner sequence and the burner gas calculation, unit tests and back-to-back test (GoogleTest, CMake). `cpp/include/hal.hpp` and `cpp/sim/sim_hal.hpp`: hardware abstraction interface and fake hardware for tests |
 | `.github/workflows/ci.yml` | Continuous integration: build and test, once as release and once with AddressSanitizer and UBSan |
@@ -153,7 +153,7 @@ The burner sequence chart and the burner gas calculation are re-implemented by h
 
 How it is checked:
 
-1. **Unit tests** (`cpp/tests/test_burner_sequence.cpp`): the scenarios of `testseq.m` and `testburner.m` (REQ-BS-001 ... 021, REQ-BR-001 ... 002), plus the debounce (REQ-BS-009), the edge-triggered reset and the reset limit (REQ-BS-010, 011), the false flame (REQ-BS-012, REQ-BS-015), the fan monitoring (REQ-BS-013, 014), the water pressure (REQ-BS-016 ... 018, hysteresis and recovery, short dips), the hardware limiter (REQ-BS-019, 020), the sensor plausibility check (REQ-BS-021, small differences and other states are ignored, a short dip is debounced) and the power limits in state Run (upper and lower limit, derating above `Tlimit`, reduction at a large flow-return difference).
+1. **Unit tests** (`cpp/tests/test_burner_sequence.cpp`): the scenarios of `testseq.m` and `testburner.m` (REQ-BS-001 ... 023, REQ-BR-001 ... 002), plus the debounce (REQ-BS-009), the edge-triggered reset and the reset limit (REQ-BS-010, 011), the false flame (REQ-BS-012, REQ-BS-015), the fan monitoring (REQ-BS-013, 014), the water pressure (REQ-BS-016 ... 018, hysteresis and recovery, short dips), the hardware limiter (REQ-BS-019, 020), the sensor plausibility check (REQ-BS-021, small differences and other states are ignored, a short dip is debounced), the pump (REQ-BS-022, 023: pump runs with the request, overrun after the burn and after a lockout) and the power limits in state Run (upper and lower limit, derating above `Tlimit`, reduction at a large flow-return difference).
 2. **Back-to-back test** (`cpp/tests/test_back_to_back.cpp`): `export_ref.m` runs the Simulink model in 18 scenarios (normal start, ignition failure, flame loss with reset, fast cycling, over-temperature, sensor range, stuck reset input, reset limit, false flame, fan stopped at the start, fan stopped in Run, flame in Idle, water pressure low from the start, low in Run, high in Run, STB opens in Run, reset while the STB is open, flow reading 40 K too low in Run) and logs the inputs and outputs of the chart at every sample. The C++ chart gets the same inputs and must produce the same outputs (state, fault, fan, gas, ignitor, power) in every sample. All 18 scenarios match over more than 25000 samples.
 3. **CI** (`.github/workflows/ci.yml`): on every push, build and run all tests, once as a normal build and once with AddressSanitizer and UndefinedBehaviorSanitizer.
 
@@ -201,6 +201,8 @@ Scope and limits of the C++ part:
 | STB opens at 100 s while burning | lockout in the same sample, fault 8, no gas |
 | Reset while the STB is still open | lockout stays (reset ignored). C++ unit test: after the STB has closed, a new rising edge releases it |
 | Flow temperature reads 40 K too low from 100 s (offset on the sensor reading, real water unchanged) | lockout after 1.00 s (debounce), fault 9, no gas |
+| Pump: off at the start, on in PrePurge, Ignition and Run | all samples checked |
+| Flame lost at 300 s, lockout (heat request stays) | the pump keeps running for the overrun time 180 s and stops at 480.0 s |
 | Fault debounce (C++ unit tests) | a 0.5 s over-temperature or sensor glitch is ignored, a 1 s fault locks after 1 s |
 
 ## Known limitations
@@ -209,12 +211,14 @@ Scope and limits of the C++ part:
 - **Steady-state error and quantisation:** REQ-CH-003 passes with 0.055 K against 0.1 K; the sensor resolution is 0.1 K, so the limit cannot be tightened much.
 - **Start sequence delay:** a request is executed after about 6 s (pre-purge and flame proving). The PI keeps integrating during the start sequence and the Wait state (no windup handling for the sequence yet).
 - **Protection uses the sensor reading:** the over-temperature limit sees the temperature with the 5 s lag of the sensor and the 1 s debounce (lockout at 59.0 s although the true temperature crossed 50 °C at about 52.7 s). A real safety limiter would use an independent sensor: the STB input (fault 8) is that independent path, but here it is injected as a signal and not derived from the true temperature.
+- **Pump has no dry-run protection yet:** the pump command ignores the water pressure; with low water pressure (fault 7) a heat request still starts the pump. It also has no flow feedback yet, so a stopped pump is not detected (next step).
+- **Pump control is simple:** the pump runs with the heat request (`Qreq > 0`) and for a fixed overrun time (`tpumpoverrun` = 180 s); the overrun time is not made dependent on the flow temperature. A reset after a lockout ends the overrun at once. The radiator heat in the plant does not depend on the pump (only the water transport `Qflow` does).
 - **Plausibility check is coarse:** it only catches a flow reading more than 5 K below the return temperature while the burner runs. A smaller drift, or a drift of the return sensor, is not detected. The sensor error is injected as an offset on the reading of the chart (`tfault`, `dfault`); the real water temperature is not changed.
 - **Debounce is not tested in Simulink with a glitch:** the Simulink tests only check the 1 s delay of a lasting fault; the ignoring of short glitches is covered by the C++ unit tests (there is no glitch injection in the model yet).
 - **Reset counter without a time window:** the `nrstmax` = 3 resets are counted since power-up. A real device would also reset the counter after a period without faults.
 - **Flame signal and reset are test inputs:** there is no flame sensor model. Faults are injected by Step blocks.
 - **Simplified flame model:** the flame appears one sample (0.1 s) after the gas command and goes out one sample after the gas is closed, the flame sensor is ideal. No valve opening and closing time and no ignition delay. No valve feedback, valve proving (leak test) or gas pressure switch: these are usually found on larger burners and are not expected in a domestic combi boiler (see `docs/hardware_interface.md`), so a missing flame is the only evidence that the valve or the ignitor failed. The fan model is simple (first order, stuck fan only, no tach quantisation).
-- **Not implemented:** pump overrun (`tpumpoverrun` exists in `init_params.m` but is not used), frost protection, user shift on the heating curve, mode manager, rate limiter on the power request.
+- **Not implemented:** frost protection, user shift on the heating curve, mode manager, rate limiter on the power request.
 - **C++ port covers the burner sequence and the burner gas calculation only;** the PI controller is not ported yet.
 - **Stateflow trial:** the chart was built with a trial licence; the picture in `docs/burner_sequence.png` is the design diagram of the chart.
 - Robustness against +/-30 % radiator parameters is not verified yet (only +30 % `UAh` of the house is, in `test_room.m`).
@@ -224,4 +228,4 @@ Scope and limits of the C++ part:
 
 ## Planned
 
-C++ port of the PI controller and the setpoint generator, static analysis (clang-tidy, MISRA-style rules); pump overrun and frost protection; user shift on the heating curve; burner request state machine for the DHW path.
+C++ port of the PI controller and the setpoint generator, static analysis (clang-tidy, MISRA-style rules); frost protection; user shift on the heating curve; burner request state machine for the DHW path.

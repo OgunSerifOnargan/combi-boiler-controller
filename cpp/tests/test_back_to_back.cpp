@@ -35,7 +35,7 @@ Params toParams(const std::map<std::string, double>& m) {
     p.tpostpurge = m.at("tpostpurge"); p.tminoff = m.at("tminoff"); p.tminon = m.at("tminon");
     p.Tstb = m.at("Tstb"); p.Tlimit = m.at("Tlimit"); p.dTmax = m.at("dTmax");
     p.ndeb = static_cast<int>(m.at("ndeb")); p.nrstmax = static_cast<int>(m.at("nrstmax")); p.Tsmin = m.at("Tsmin"); p.Tsmax = m.at("Tsmax"); p.Qmin = m.at("Qmin"); p.Qmax = m.at("Qmax"); p.rpmok = m.at("rpmok");
-    p.pstopmin = m.at("pstopmin"); p.pstartmin = m.at("pstartmin"); p.pstopmax = m.at("pstopmax"); p.pstartmax = m.at("pstartmax"); p.dTpl = m.at("dTpl");
+    p.pstopmin = m.at("pstopmin"); p.pstartmin = m.at("pstartmin"); p.pstopmax = m.at("pstopmax"); p.pstartmax = m.at("pstartmax"); p.dTpl = m.at("dTpl"); p.tpumpoverrun = m.at("tpumpoverrun");
     return p;
 }
 
@@ -59,13 +59,14 @@ void compare(const std::string& name) {
         in.flameok = get("flameok"); in.rst = get("rst"); in.fanrpm = get("fanrpm"); in.pwater = get("pwater"); in.stb = get("stb");
         const Outputs o = seq.step(in);
         const bool ok = std::fabs(o.Qout - get("Qout")) < 1e-6 && std::fabs(o.fan - get("fan")) < 1e-9 &&
-                        std::fabs(o.gas - get("gas")) < 1e-9 && std::fabs(o.ignitor - get("ignitor")) < 1e-9 &&
+                        std::fabs(o.gas - get("gas")) < 1e-9 && std::fabs(o.ignitor - get("ignitor")) < 1e-9 && std::fabs(o.pump - get("pump")) < 1e-9 &&
                         o.fault == static_cast<int>(get("fault")) && o.stateid == static_cast<int>(get("stateid"));
         if (!ok && ++mismatches <= 5) {
             ADD_FAILURE() << name << ": mismatch at row " << row << " (t = " << get("time") << " s): "
                           << "state " << o.stateid << " vs " << get("stateid")
                           << ", Qout " << o.Qout << " vs " << get("Qout")
-                          << ", fault " << o.fault << " vs " << get("fault");
+                          << ", fault " << o.fault << " vs " << get("fault")
+                          << ", pump " << o.pump << " vs " << get("pump");
         }
         ++row;
     }

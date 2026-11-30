@@ -27,6 +27,7 @@ The C++ class `boiler::BurnerSequence` has no hardware access. It only sees `Inp
 
 | Signal in the model | Typical hardware (assumption) | What the driver layer must provide |
 |---|---|---|
+| `pump` | Output to a pump driver (relay, triac or PWM for a modulating pump, assumption); here a 0/1 command | Safe default when the processor resets, switch-off delay, later: feedback of the speed or flow |
 | `stb` | Contact of the hardware limiter (STB, opens when tripped), digital input | Debounce/filtering of the input and inversion so that 1 = tripped |
 | `pwater` | Pressure sensor, usually ratiometric 0.5 ... 4.5 V, ADC (assumption) | Conversion to bar, filtering, detection of a broken sensor wire (voltage outside the valid range) |
 | `Tflow`, `Tret` | NTC in a voltage divider, ADC | Raw value to temperature by table/Steinhart-Hart, filtering, detection of open circuit and short circuit as out-of-range (the model checks `Tsmin` ... `Tsmax`) |
@@ -74,9 +75,9 @@ Columns: what fails, what the application sees, what the software does today, an
 In order of value for a gas burner control (my assessment, not a product requirement):
 
 1. Done: fan speed monitoring (fault 6) and the flame check in all states without gas.
-2. Done: water pressure input (blocking, not latching), STB input and the plausibility check of `Tflow` against `Tret` (fault 9). Next: pump control (see 4).
+2. Done: water pressure input (blocking, not latching), STB input, the plausibility check of `Tflow` against `Tret` (fault 9) and the pump command with overrun. Next: pump flow feedback with a circulation check (fault 10) and dry-run protection.
 3. Independent over-temperature input (second sensor or limiter) so that #3 and #5 do not depend on one NTC.
-4. Pump control with pump overrun, circulation check, frost protection, time window for the reset counter.
+4. Pump flow feedback and circulation check, frost protection, time window for the reset counter.
 
 Valve feedback, valve proving and a gas pressure switch are usually found on larger burners (valve proving systems fall under EN 1643); I do not expect them in a domestic combi boiler and have not modelled them.
 

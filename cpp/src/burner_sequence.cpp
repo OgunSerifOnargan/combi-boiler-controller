@@ -45,7 +45,7 @@ void BurnerSequence::enterWait() {
 
 void BurnerSequence::enterLockout(int faultCode) {
     out_.fault = faultCode;
-    state_ = State::Lockout; ticks_ = 0;
+    state_ = State::Lockout; ticks_ = 0; npo_ = 0;
     out_.gas = 0; out_.fan = 0; out_.ignitor = 0; out_.Qout = 0; out_.stateid = 6;
 }
 
@@ -55,6 +55,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
         started_ = true;
         out_.fault = FaultNone;
         nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; nPl_ = 0; pok_ = false;
+        npo_ = ticksFor(p_.tpumpoverrun);                  // entry of Operation: no overrun running, pump off
         enterIdle();
         return out_;
     }
@@ -66,10 +67,14 @@ Outputs BurnerSequence::step(const Inputs& in) {
             nrst_ += 1;
             out_.fault = FaultNone;
             nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; nPl_ = 0; pok_ = false;
+            npo_ = ticksFor(p_.tpumpoverrun);              // entry of Operation: the overrun after the lockout ends
             enterIdle();
             return out_;
         }
-        rstprev_ = in.rst;       // during action of Lockout
+        // during action of Lockout: the pump keeps running for the overrun time to carry the heat away
+        if (npo_ < ticksFor(p_.tpumpoverrun)) npo_ += 1;
+        out_.pump = (npo_ < ticksFor(p_.tpumpoverrun)) ? 1.0 : 0.0;
+        rstprev_ = in.rst;
         return out_;
     }
 
@@ -94,6 +99,10 @@ Outputs BurnerSequence::step(const Inputs& in) {
     if ((s == State::Idle || s == State::PrePurge || s == State::PostPurge || s == State::Wait) && in.flameok > 0) nFF_ += 1; else nFF_ = 0;
     // plausibility: while the burner runs the flow temperature cannot be far below the return temperature
     if (s == State::Run && in.Tflow < in.Tret - p_.dTpl) nPl_ += 1; else nPl_ = 0;
+    // pump: runs while there is a heat request, and for the overrun time after the gas was closed
+    if (s == State::Ignition || s == State::Run) npo_ = 0;
+    else if (npo_ < ticksFor(p_.tpumpoverrun)) npo_ += 1;
+    out_.pump = (in.Qreq > 0 || npo_ < ticksFor(p_.tpumpoverrun)) ? 1.0 : 0.0;
     // water pressure: out of the stop band for ndeb samples blocks the burner, back inside the start band releases it
     if (in.pwater < p_.pstopmin || in.pwater > p_.pstopmax) nP_ += 1; else nP_ = 0;
     if (nP_ >= p_.ndeb) pok_ = false;

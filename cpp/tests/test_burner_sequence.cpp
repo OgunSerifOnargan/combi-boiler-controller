@@ -1,5 +1,5 @@
 // Unit tests of the C++ burner sequence. The scenarios mirror testseq.m / testburner.m
-// (REQ-BS-001 ... 021, REQ-BR-001 ... 002).
+// (REQ-BS-001 ... 023, REQ-BR-001 ... 002).
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -329,6 +329,35 @@ TEST(BurnerSequence, PlausibilityIgnoresSmallDifferenceAndOtherStates) {
         run(seq, p, 40, [](double t) { Inputs in = heat(5000, (t >= 20.0 && t < 20.5) ? 20 : 40); in.Tret = 40; return in; }, &log);
         EXPECT_EQ(log.back().stateid, 3);
     }
+}
+
+// REQ-BS-022: the pump is off at the start and runs from the heat request on, in PrePurge, Ignition and Run
+TEST(BurnerSequence, PumpRunsWithTheRequest) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    run(seq, p, 60, [](double) { return heat(); }, &log);
+    EXPECT_EQ(log.front().pump, 0.0);
+    for (const auto& o : log) {
+        if (o.stateid >= 1 && o.stateid <= 3) EXPECT_EQ(o.pump, 1.0);
+    }
+}
+
+// REQ-BS-023: after the gas was closed the pump keeps running for tpumpoverrun (180 s), then stops (no request)
+TEST(BurnerSequence, PumpOverrunAfterTheBurn) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    run(seq, p, 300, [](double t) { return heat(t < 60.0 ? 5000 : 0); }, &log);   // the request ends at 60 s, gas closes at about 60 s
+    EXPECT_EQ(log[2300].pump, 1.0);                                              // 230 s: still in the overrun
+    EXPECT_EQ(log[2500].pump, 0.0);                                              // 250 s: overrun over
+}
+
+// REQ-BS-023: after a lockout the pump also runs for the overrun time, a heat request does not extend it
+TEST(BurnerSequence, PumpOverrunAfterLockout) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    run(seq, p, 320, [](double t) { Inputs in = heat(); in.stb = (t >= 100.0) ? 1 : 0; return in; }, &log);
+    EXPECT_EQ(log[2700].pump, 1.0);                                              // 270 s: 170 s after the lockout
+    EXPECT_EQ(log[2900].pump, 0.0);                                              // 290 s: 190 s after the lockout
 }
 
 // REQ-BS-009: a short glitch of the over-temperature or sensor condition does not lock the chart,

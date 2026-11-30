@@ -1,9 +1,10 @@
 % testseq.m
-% MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-021
+% MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-023
 % Faults are injected through the flame model (tflamefail: no flame, tfalseflame: false flame), the fan model (tfanfail: fan stops), the water pressure (tpfail, pfail), the hardware limiter (tstbopen), a wrong Tflow reading (tfault, dfault)
 % and the reset pulses (trst, rstperiod, rstpw)
 % and through temporary changes of Tstb, Tsmax, Hoffch, Honch, tminon and the reset pulse parameters.
 % init_params is run before every scenario, so every scenario starts from the defaults.
+% Pump command: Pumplog (0 = off, 1 = on).
 % State numbers (Stlog): 0 Idle, 1 PrePurge, 2 Ignition, 3 Run, 4 PostPurge, 5 Wait, 6 Lockout.
 % Fault numbers (Fltlog): 0 none, 1 over-temperature, 2 sensor fault, 3 ignition failure, 4 flame loss, 5 false flame, 6 fan fault, 7 water pressure (not latching: the fault goes away when the pressure is back), 8 hardware limiter (STB) tripped, 9 sensor plausibility (Tflow far below Tret in Run).
 
@@ -230,6 +231,29 @@ gas_after = max([0; qg(tg >= t_lock + 0.5)]);
 ok = ~isnan(t_lock) && (t_lock - tfault) <= 2 && fl(end) == 9 && gas_after <= 1;
 report('REQ-BS-021', ok, sprintf('Tflow reads %d K too low from %d s, lockout after %.2f s (max 2 s, debounce 1 s), fault = %d (expected 9), gas after lockout = %.0f W', ...
     dfault, tfault, t_lock - tfault, fl(end), gas_after));
+
+%% scenario 21: the pump is off at the start and runs with the heat request (REQ-BS-022)
+init_params; tset = 60; tsetinit = 60; tsetfinal = 60;
+out = sim('isitici','StopTime','30');
+s = squeeze(out.Stlog.Data); p = squeeze(out.Pumplog.Data);
+n = min(numel(s), numel(p)); s = s(1:n); p = p(1:n);
+act = s >= 1 & s <= 3;                      % PrePurge, Ignition, Run
+ok = p(1) == 0 && any(act) && all(p(act) == 1);
+report('REQ-BS-022', ok, sprintf('pump off at the start (%d), on in all %d samples of PrePurge, Ignition and Run (%d of %d on)', ...
+    p(1), nnz(act), nnz(p(act) == 1), nnz(act)));
+
+%% scenario 22: pump overrun after a lockout (REQ-BS-023)
+init_params; tset = 60; tsetinit = 60; tsetfinal = 60;
+tflamefail = 300;                % flame lost at 300 s, lockout, the heat request stays
+out = sim('isitici','StopTime','520');
+t_lock = first_time(out.Stlog, 6);
+tp = out.Pumplog.Time; p = squeeze(out.Pumplog.Data);
+k_off = find(tp >= t_lock & p == 0, 1);
+t_off = NaN; if ~isempty(k_off), t_off = tp(k_off); end
+p_before = p(find(tp >= t_lock + tpumpoverrun - 10, 1));
+ok = ~isnan(t_lock) && ~isnan(t_off) && abs((t_off - t_lock) - tpumpoverrun) <= TOL && p_before == 1;
+report('REQ-BS-023', ok, sprintf('lockout at %.1f s, pump still on 10 s before the overrun ends (%d), pump off after %.1f s (expected %d s)', ...
+    t_lock, p_before, t_off - t_lock, tpumpoverrun));
 
 fprintf('\n');
 

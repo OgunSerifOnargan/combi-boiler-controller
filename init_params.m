@@ -42,6 +42,9 @@ tstbopen     = 1e9;   % s, time the contact of the hardware limiter (STB) opens 
 dTpl         = 5;     % K, in Run the flow temperature may be at most this much below the return temperature
 tfault       = 1e9;   % s, time an offset is added to the Tflow reading of the chart, 1e9 = never happens
 dfault       = -40;   % K, size of that offset
+
+% pump (Pump subsystem)
+tpumpfail    = 1e9;   % s, time the pump fails (stops), 1e9 = never happens
 rstperiod    = 1e9;   % s, period of the reset pulses (1e9 = a single level that stays at 1)
 rstpw        = 10;    % %, width of a reset pulse in percent of rstperiod
 
@@ -93,6 +96,7 @@ Kich       = 6;      % W/(K s), integral gain (retuned for plant v2)
 Ktch       = 0.005;  % tracking (anti-windup) coefficient
 Tsch       = 0.1;    % s, controller sample time
 ndeb       = round(tdeb/Tsch);   % -, debounce time in chart samples (chart parameter)
+npumpoverrun = round(tpumpoverrun/Tsch);   % -, pump overrun time in chart samples (chart parameter)
 
 % burner shutoff hysteresis (low load)
 Hoffch     = 3;      % K, burner off when T >= setpoint + Hoffch
