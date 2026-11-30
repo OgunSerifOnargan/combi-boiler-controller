@@ -29,6 +29,7 @@ Tlimit       = 90;    % degC, soft limit: burner power is reduced above this flo
 dTmax        = 30;    % K, maximum flow-return temperature difference, power is limited above it
 Tsmin        = -20;   % degC, sensor reading below this is treated as a sensor fault (fault 2)
 Tsmax        = 130;   % degC, sensor reading above this is treated as a sensor fault (fault 2)
+tdeb         = 1;     % s, debounce time: over-temperature and sensor faults must persist this long before lockout
 
 % inputs from the outside world, used for fault injection in tests (1e9 s = never happens)
 tflamefail   = 1e9;   % s, time the flame signal drops to 0 (0 = no flame from the start, ignition failure)
@@ -63,6 +64,7 @@ Kpch       = 3000;   % W/K, proportional gain (retuned for plant v2)
 Kich       = 6;      % W/(K s), integral gain (retuned for plant v2)
 Ktch       = 0.005;  % tracking (anti-windup) coefficient
 Tsch       = 0.1;    % s, controller sample time
+ndeb       = round(tdeb/Tsch);   % -, debounce time in chart samples (chart parameter)
 
 % burner shutoff hysteresis (low load)
 Hoffch     = 3;      % K, burner off when T >= setpoint + Hoffch

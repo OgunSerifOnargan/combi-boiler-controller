@@ -34,7 +34,7 @@ Params toParams(const std::map<std::string, double>& m) {
     p.tignsafety = m.at("tignsafety"); p.nmax = static_cast<int>(m.at("nmax"));
     p.tpostpurge = m.at("tpostpurge"); p.tminoff = m.at("tminoff"); p.tminon = m.at("tminon");
     p.Tstb = m.at("Tstb"); p.Tlimit = m.at("Tlimit"); p.dTmax = m.at("dTmax");
-    p.Tsmin = m.at("Tsmin"); p.Tsmax = m.at("Tsmax"); p.Qmin = m.at("Qmin"); p.Qmax = m.at("Qmax");
+    p.ndeb = static_cast<int>(m.at("ndeb")); p.Tsmin = m.at("Tsmin"); p.Tsmax = m.at("Tsmax"); p.Qmin = m.at("Qmin"); p.Qmax = m.at("Qmax");
     return p;
 }
 

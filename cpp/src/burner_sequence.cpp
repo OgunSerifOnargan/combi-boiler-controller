@@ -54,6 +54,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
         // default transitions: Operation (entry: fault = 0), then Idle
         started_ = true;
         out_.fault = FaultNone;
+        nOT_ = 0; nSR_ = 0;
         enterIdle();
         return out_;
     }
@@ -62,6 +63,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
         // Lockout -> Operation [rst > 0]; default transition of Operation -> Idle
         if (in.rst > 0) {
             out_.fault = FaultNone;
+            nOT_ = 0; nSR_ = 0;
             enterIdle();
         }
         return out_;
@@ -70,8 +72,13 @@ Outputs BurnerSequence::step(const Inputs& in) {
     ticks_ += 1;
 
     // Outgoing transitions of the superstate Operation: valid from every inner state
-    if (in.Tflow > p_.Tstb && in.Tflow <= p_.Tsmax) { enterLockout(FaultOverTemp); return out_; }
-    if (in.Tflow < p_.Tsmin || in.Tflow > p_.Tsmax) { enterLockout(FaultSensor);   return out_; }
+    // (the condition counters belong to the previous samples: a fault must have persisted for ndeb samples)
+    if (nOT_ >= p_.ndeb) { enterLockout(FaultOverTemp); return out_; }
+    if (nSR_ >= p_.ndeb) { enterLockout(FaultSensor);   return out_; }
+
+    // during action of Operation: debounce counters
+    if (in.Tflow > p_.Tstb && in.Tflow <= p_.Tsmax) nOT_ += 1; else nOT_ = 0;
+    if (in.Tflow < p_.Tsmin || in.Tflow > p_.Tsmax) nSR_ += 1; else nSR_ = 0;
 
     switch (state_) {
     case State::Idle:

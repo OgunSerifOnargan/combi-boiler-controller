@@ -24,6 +24,7 @@ struct Params {
     double dTmax      = 30.0;    // K, maximum flow minus return
     double Tsmin      = -20.0;   // degC, valid sensor range
     double Tsmax      = 130.0;   // degC
+    int    ndeb       = 10;      // chart samples a fault condition must persist before lockout (debounce)
     double Qmin       = 2400.0;  // W, minimum modulated power
     double Qmax       = 24000.0; // W, maximum power
 };
@@ -73,6 +74,8 @@ private:
     Outputs out_;
     long    ticks_  = 0;      // samples since the active state was entered
     int     ntry_   = 0;      // ignition attempts
+    int     nOT_    = 0;      // samples the over-temperature condition has been true in a row
+    int     nSR_    = 0;      // samples the sensor range condition has been true in a row
     bool    started_ = false;
 };
 

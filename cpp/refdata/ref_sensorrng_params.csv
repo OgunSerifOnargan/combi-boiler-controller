@@ -11,5 +11,6 @@ Tlimit,90
 dTmax,30
 Tsmin,-20
 Tsmax,40
+ndeb,10
 Qmin,2400
 Qmax,24000

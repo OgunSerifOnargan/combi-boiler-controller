@@ -93,6 +93,45 @@ TEST(BurnerSequence, OverTemperature) {
     EXPECT_EQ(log.back().gas, 0);
 }
 
+// REQ-BS-009: a short glitch of the over-temperature or sensor condition does not lock the chart,
+// a condition that lasts for the debounce time does (here 1 s = 10 samples)
+TEST(BurnerSequence, DebounceIgnoresShortGlitch) {
+    Params p; p.Tstb = 50;
+    {
+        BurnerSequence seq(p);
+        std::vector<Outputs> log;
+        run(seq, p, 40, [](double t) { return heat(5000, (t >= 20.0 && t < 20.5) ? 60 : 40); }, &log);   // 0.5 s over the limit
+        EXPECT_EQ(log.back().stateid, 3);
+        EXPECT_EQ(log.back().fault, FaultNone);
+    }
+    {
+        BurnerSequence seq(p);
+        std::vector<Outputs> log;
+        run(seq, p, 40, [](double t) { return heat(5000, (t >= 20.0 && t < 20.5) ? 200 : 40); }, &log);  // 0.5 s outside the sensor range
+        EXPECT_EQ(log.back().stateid, 3);
+        EXPECT_EQ(log.back().fault, FaultNone);
+    }
+}
+
+TEST(BurnerSequence, DebounceLocksAfterDebounceTime) {
+    Params p; p.Tstb = 50;
+    BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    auto ch = run(seq, p, 40, [](double t) { return heat(5000, t >= 20.0 ? 60 : 40); }, &log);
+    EXPECT_EQ(log.back().fault, FaultOverTemp);
+    EXPECT_EQ(ch.back().state, 6);
+    EXPECT_NEAR(ch.back().t - 20.0, p.ndeb * p.Ts, 0.15);      // lockout one debounce time after the onset
+}
+
+TEST(BurnerSequence, DebounceCounterRestartsAfterInterruption) {
+    Params p; p.Tstb = 50;
+    BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    // 0.8 s over the limit, one good sample, 0.8 s over the limit again: never 1 s in a row
+    run(seq, p, 40, [](double t) { return heat(5000, ((t >= 20.0 && t < 20.8) || (t >= 20.9 && t < 21.7)) ? 60 : 40); }, &log);
+    EXPECT_EQ(log.back().stateid, 3);
+}
+
 // REQ-BS-007
 TEST(BurnerSequence, SensorOutOfRange) {
     Params p; BurnerSequence seq(p);
