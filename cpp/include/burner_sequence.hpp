@@ -8,7 +8,7 @@ namespace boiler {
 enum class State : int { Idle = 0, PrePurge = 1, Ignition = 2, Run = 3, PostPurge = 4, Wait = 5, Lockout = 6 };
 
 // Fault codes (same as the Simulink output "fault")
-enum Fault : int { FaultNone = 0, FaultOverTemp = 1, FaultSensor = 2, FaultIgnition = 3, FaultFlameLoss = 4, FaultFalseFlame = 5, FaultFan = 6, FaultPressure = 7, FaultStb = 8, FaultPlausibility = 9 };
+enum Fault : int { FaultNone = 0, FaultOverTemp = 1, FaultSensor = 2, FaultIgnition = 3, FaultFlameLoss = 4, FaultFalseFlame = 5, FaultFan = 6, FaultPressure = 7, FaultStb = 8, FaultPlausibility = 9, FaultCirculation = 10 };
 
 struct Params {
     double Ts         = 0.1;     // s, chart sample time
@@ -46,6 +46,7 @@ struct Inputs {
     double fanrpm  = 0.0;  // rpm, fan speed (the driver layer converts the tach pulses)
     double pwater  = 0.0;  // bar, water pressure (the driver layer converts the sensor signal)
     double stb     = 0.0;  // > 0: the hardware limiter (STB) has tripped (contact open)
+    double flowfb  = 0.0;  // flow feedback of the heating circuit, 0 ... 1 (>= 0.5: water circulates); default 0 = no flow (fail-safe)
 };
 
 struct Outputs {
@@ -93,6 +94,7 @@ private:
     int     nP_     = 0;      // samples the water pressure was outside the stop band in a row
     long    npo_    = 0;      // samples since the gas was closed (pump overrun counter)
     int     nPl_    = 0;      // samples in Run the flow temperature was implausibly far below the return temperature
+    int     nFl_    = 0;      // samples the pump was commanded on (PrePurge, Ignition, Run) without flow feedback
     bool    pok_    = false;  // water pressure allows the burner (with hysteresis); not a latching fault
     int     nrst_   = 0;      // resets accepted so far
     double  rstprev_ = 0.0;   // reset input of the previous sample (edge detection)

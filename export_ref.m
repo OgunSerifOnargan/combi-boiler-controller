@@ -74,6 +74,8 @@ sc = {
   'stbopen',    'tset=60; tsetinit=60; tsetfinal=60; tstbopen=100;',                              130
   'stbreset',   'tset=60; tsetinit=60; tsetfinal=60; tstbopen=100; trst=130;',                    160
   'tflowfault', 'tset=60; tsetinit=60; tsetfinal=60; tfault=100;',                                130
+  'pumpfailrun','tset=60; tsetinit=60; tsetfinal=60; tpumpfail=100;',                             130
+  'pumpdead',   'tset=60; tsetinit=60; tsetfinal=60; tpumpfail=0;',                                40
 };
 
 try

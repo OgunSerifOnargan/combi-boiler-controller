@@ -54,7 +54,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
         // default transitions: Operation (entry: fault = 0), then Idle
         started_ = true;
         out_.fault = FaultNone;
-        nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; nPl_ = 0; pok_ = false;
+        nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; nPl_ = 0; nFl_ = 0; pok_ = false;
         npo_ = ticksFor(p_.tpumpoverrun);                  // entry of Operation: no overrun running, pump off
         enterIdle();
         return out_;
@@ -66,7 +66,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
         if (in.rst > 0 && rstprev_ <= 0 && nrst_ < p_.nrstmax && in.stb <= 0) {
             nrst_ += 1;
             out_.fault = FaultNone;
-            nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; nPl_ = 0; pok_ = false;
+            nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; nPl_ = 0; nFl_ = 0; pok_ = false;
             npo_ = ticksFor(p_.tpumpoverrun);              // entry of Operation: the overrun after the lockout ends
             enterIdle();
             return out_;
@@ -88,6 +88,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
     if (nFF_ >= p_.ndeb) { enterLockout(FaultFalseFlame); return out_; }
     if (in.stb > 0)      { enterLockout(FaultStb);        return out_; }   // hardware limiter: at once, no debounce
     if (nPl_ >= p_.ndeb) { enterLockout(FaultPlausibility); return out_; }
+    if (nFl_ >= p_.ndeb) { enterLockout(FaultCirculation); return out_; }
 
     // during action of Operation: debounce counters
     if (in.Tflow > p_.Tstb && in.Tflow <= p_.Tsmax) nOT_ += 1; else nOT_ = 0;
@@ -99,6 +100,9 @@ Outputs BurnerSequence::step(const Inputs& in) {
     if ((s == State::Idle || s == State::PrePurge || s == State::PostPurge || s == State::Wait) && in.flameok > 0) nFF_ += 1; else nFF_ = 0;
     // plausibility: while the burner runs the flow temperature cannot be far below the return temperature
     if (s == State::Run && in.Tflow < in.Tret - p_.dTpl) nPl_ += 1; else nPl_ = 0;
+    // circulation: the pump was commanded on (out_.pump is still the previous sample's command, like the
+    // one-sample delayed flow feedback) while the burner purges, ignites or runs, but no flow is seen
+    if ((s == State::PrePurge || s == State::Ignition || s == State::Run) && out_.pump > 0 && in.flowfb < 0.5) nFl_ += 1; else nFl_ = 0;
     // pump: runs while there is a heat request, and for the overrun time after the gas was closed
     if (s == State::Ignition || s == State::Run) npo_ = 0;
     else if (npo_ < ticksFor(p_.tpumpoverrun)) npo_ += 1;

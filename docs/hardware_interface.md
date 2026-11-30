@@ -21,13 +21,14 @@ This document describes how the control software in this repository would sit on
  +---------------------------------------------------------------+
 ```
 
-The C++ class `boiler::BurnerSequence` has no hardware access. It only sees `Inputs{Qreq, Tflow, Tret, flameok, rst}` and returns `Outputs{Qout, fan, gas, ignitor, fault, stateid}` once per call to `step()` (0.1 s). The driver layer converts raw values into these signals and the outputs into pin levels. This keeps the logic testable on a PC (unit tests, back-to-back with Simulink) and the hardware dependent code small.
+The C++ class `boiler::BurnerSequence` has no hardware access. It only sees `Inputs{Qreq, Tflow, Tret, flameok, rst, fanrpm, pwater, stb, flowfb}` and returns `Outputs{Qout, fan, gas, ignitor, fault, stateid, pump}` once per call to `step()` (0.1 s). The driver layer converts raw values into these signals and the outputs into pin levels. This keeps the logic testable on a PC (unit tests, back-to-back with Simulink) and the hardware dependent code small.
 
 ## 2. Signals
 
 | Signal in the model | Typical hardware (assumption) | What the driver layer must provide |
 |---|---|---|
-| `pump` | Output to a pump driver (relay, triac or PWM for a modulating pump, assumption); here a 0/1 command | Safe default when the processor resets, switch-off delay, later: feedback of the speed or flow |
+| `pump` | Output to a pump driver (relay, triac or PWM for a modulating pump, assumption); here a 0/1 command | Safe default when the processor resets, switch-off delay |
+| `flowfb` | Flow switch (reed contact or paddle, digital input), a flow sensor (Hall turbine, pulse frequency) or the speed/power feedback of a modulating pump (PWM feedback); assumption, depends on the product | Conversion to 0/1 (or a flow fraction 0 ... 1, threshold 0.5 in the chart), debounce/filtering, a broken wire must read as "no flow" (fail-safe). In the model: pump command times pump health, delayed by one sample |
 | `stb` | Contact of the hardware limiter (STB, opens when tripped), digital input | Debounce/filtering of the input and inversion so that 1 = tripped |
 | `pwater` | Pressure sensor, usually ratiometric 0.5 ... 4.5 V, ADC (assumption) | Conversion to bar, filtering, detection of a broken sensor wire (voltage outside the valid range) |
 | `Tflow`, `Tret` | NTC in a voltage divider, ADC | Raw value to temperature by table/Steinhart-Hart, filtering, detection of open circuit and short circuit as out-of-range (the model checks `Tsmin` ... `Tsmax`) |
@@ -58,7 +59,7 @@ Columns: what fails, what the application sees, what the software does today, an
 | 12 | Fan runs when it should not | No signal | Not detected | Open |
 | 13 | Ignitor defect | Looks like an ignition failure (no flame) | Lockout with fault 3 after 3 attempts | Covered indirectly |
 | 14 | Gas pressure too low or gas supply interrupted | Would be a pressure switch input | No input exists in the model (such a switch is not usual in a domestic boiler). Today: flame loss or ignition failure | Not planned |
-| 15 | No water circulation (pump failure, closed valves, blocked) | Flow temperature rises fast, return temperature stays low | `dTmax` = 30 K reduces power to `Qmin`; over-temperature lockout as the last barrier. No pump feedback, no flow switch | Partially covered |
+| 15 | No water circulation (pump failure, closed valves, blocked) | `flowfb` < 0.5 while the pump is commanded on; flow temperature rises fast, return temperature stays low | Pump commanded on in PrePurge, Ignition or Run without flow feedback for 1 s: lockout with fault 10, the gas does not open (dead pump found in the pre-purge) or is closed within 1.1 s. `dTmax` = 30 K and the over-temperature lockout and STB remain as further barriers. Only a pump that stops completely is modelled; reduced flow and no flow during the overrun are not detected | Tested (REQ-BS-024, 025); partly blocked circuit open |
 | 16 | Stuck reset button | `rst` = 1 permanently | Lockout is not released; only a rising edge counts | Tested (REQ-BS-010) |
 | 17 | Repeated resets of a persistent fault | Many reset edges | At most 3 resets since power-up, then permanent lockout until power cycle | Tested (REQ-BS-011); no time window yet |
 | 18 | Processor reset or program hang | Not visible to the application | Needs hardware watchdog and safe output default in the driver layer. Not part of this repository | Out of scope here |
@@ -75,9 +76,9 @@ Columns: what fails, what the application sees, what the software does today, an
 In order of value for a gas burner control (my assessment, not a product requirement):
 
 1. Done: fan speed monitoring (fault 6) and the flame check in all states without gas.
-2. Done: water pressure input (blocking, not latching), STB input, the plausibility check of `Tflow` against `Tret` (fault 9) and the pump command with overrun. Next: pump flow feedback with a circulation check (fault 10) and dry-run protection.
+2. Done: water pressure input (blocking, not latching), STB input, the plausibility check of `Tflow` against `Tret` (fault 9) and the pump command with overrun, the flow feedback with a circulation check (fault 10). Next: dry-run protection of the pump.
 3. Independent over-temperature input (second sensor or limiter) so that #3 and #5 do not depend on one NTC.
-4. Pump flow feedback and circulation check, frost protection, time window for the reset counter.
+4. Frost protection, time window for the reset counter, detection of reduced flow.
 
 Valve feedback, valve proving and a gas pressure switch are usually found on larger burners (valve proving systems fall under EN 1643); I do not expect them in a domestic combi boiler and have not modelled them.
 

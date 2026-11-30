@@ -77,6 +77,8 @@ The water pressure is 1.5 bar (`pnom`) and changes to `pfail` at `tpfail` (0.3 b
 
 The contact of the hardware limiter (STB) is an input of the chart (`stb`, 1 = tripped). It is 0 until `tstbopen`, then 1.
 
+The pump model (`Pump` subsystem) multiplies the pump command with a health signal that goes from 1 to 0 at `tpumpfail` (pump stops). The product is the flow factor of the plant and, delayed by one chart sample (Unit Delay), the flow feedback `flowfb` of the chart (1 = water flows, threshold 0.5).
+
 The flow temperature that the chart reads is the true sensor value plus an offset: 0 until `tfault`, then `dfault` (-40 K). The real water temperature is not changed; the offset simulates a sensor that reads wrong. The plausibility threshold is `dTpl` = 5 K.
 
 | ID | Requirement | Test |
@@ -104,7 +106,9 @@ The flow temperature that the chart reads is the true sensor value plus an offse
 | REQ-BS-021 | In state Run the flow temperature reads more than `dTpl` (5 K) below the return temperature for the debounce time (1 s): the chart goes to Lockout with fault 9 (at most 2 s) and the gas is closed. A difference of 3 K, other states than Run and a dip shorter than the debounce time do not trigger it (C++ unit tests). | testseq.m (offset -40 K at 100 s), `cpp/tests/test_burner_sequence.cpp`, back-to-back `tflowfault` |
 | REQ-BS-022 | The pump is off at the start. It runs with the heat request (`Qreq` > 0) and always in PrePurge, Ignition and Run. | testseq.m, `cpp/tests/test_burner_sequence.cpp`, back-to-back (pump compared in every sample) |
 | REQ-BS-023 | After the gas was closed (PostPurge) or after a lockout the pump keeps running for the overrun time `tpumpoverrun` (180 s, accepted 0.25 s), then stops if there is no heat request. After a lockout the heat request does not extend the overrun. | testseq.m (lockout case), `cpp/tests/test_burner_sequence.cpp` (after the burn and after a lockout) |
+| REQ-BS-024 | The pump is commanded on in PrePurge, Ignition or Run but the flow feedback shows no flow (`flowfb` < 0.5) for the debounce time (1 s): the chart goes to Lockout with fault 10 (at most 2 s after the pump stopped) and the gas is closed. A flow dip shorter than the debounce time, no flow while the pump only runs the overrun (PostPurge, Wait, Idle) and the first sample after the pump is switched on do not trigger it (C++ unit tests). | testseq.m (pump fails at 100 s), `cpp/tests/test_burner_sequence.cpp`, back-to-back `pumpfailrun` |
+| REQ-BS-025 | The pump does not deliver flow from the start: the chart goes to Lockout with fault 10 during the pre-purge (states Idle, PrePurge, Lockout) and the gas valve is never opened. | testseq.m, `cpp/tests/test_burner_sequence.cpp`, back-to-back `pumpdead` |
 
 ## Not covered yet
 
-Frost protection, pump flow feedback and circulation check, dry-run protection of the pump, reset counter with a time window, plausibility check of the return sensor and of small drifts, glitch injection in the Simulink model. Valve feedback, valve proving and a gas pressure switch are not planned for a domestic combi boiler (see `docs/hardware_interface.md`). See the "Known limitations" section in the README.
+Frost protection, partly blocked circulation (reduced flow), no-flow detection during the pump overrun, dry-run protection of the pump, reset counter with a time window, plausibility check of the return sensor and of small drifts, glitch injection in the Simulink model. Valve feedback, valve proving and a gas pressure switch are not planned for a domestic combi boiler (see `docs/hardware_interface.md`). See the "Known limitations" section in the README.

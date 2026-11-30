@@ -1,5 +1,5 @@
 // Unit tests of the C++ burner sequence. The scenarios mirror testseq.m / testburner.m
-// (REQ-BS-001 ... 023, REQ-BR-001 ... 002).
+// (REQ-BS-001 ... 025, REQ-BR-001 ... 002).
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -18,21 +18,26 @@ struct Change { double t; int state; };
 // flame enable (1 = the flame can burn, 0 = injected flame failure). Like in the Simulink model
 // the flame signal is: (gas of the previous sample AND flame enable) OR false flame (from
 // falseFlameFrom on). The fan speed follows the fan command with a first order lag (3000 rpm,
-// time constant 1 s) and stays at 0 from fanFailFrom on (fan stopped).
+// time constant 1 s) and stays at 0 from fanFailFrom on (fan stopped). The flow feedback is the
+// pump command of the previous sample times the pump health (Unit Delay in the Simulink Pump
+// subsystem); the pump is broken (no flow) from pumpFailFrom until pumpFailUntil.
 template <class F>
 std::vector<Change> run(BurnerSequence& seq, const Params& p, double T, F inputs,
                         std::vector<Outputs>* log = nullptr, double falseFlameFrom = 1e9,
-                        double fanFailFrom = 1e9) {
+                        double fanFailFrom = 1e9, double pumpFailFrom = 1e9, double pumpFailUntil = 1e9) {
     std::vector<Change> ch;
     const long n = static_cast<long>(T / p.Ts + 0.5);
-    double gasPrev = 0.0, rpm = 0.0;
+    double gasPrev = 0.0, rpm = 0.0, flowPrev = 0.0;
     for (long k = 0; k <= n; ++k) {
         const double t = k * p.Ts;
         Inputs in = inputs(t);
         in.flameok = (((in.flameok > 0) && (gasPrev > 0)) || (t >= falseFlameFrom)) ? 1.0 : 0.0;
         in.fanrpm = rpm;
+        in.flowfb = flowPrev;
         const Outputs o = seq.step(in);
         gasPrev = o.gas;
+        const bool pumpBroken = (t >= pumpFailFrom && t < pumpFailUntil);
+        flowPrev = pumpBroken ? 0.0 : o.pump;
         const double target = (o.fan > 0 && t < fanFailFrom) ? 3000.0 : 0.0;
         rpm += (target - rpm) * (1.0 - std::exp(-p.Ts / 1.0));
         if (log) log->push_back(o);
@@ -42,7 +47,7 @@ std::vector<Change> run(BurnerSequence& seq, const Params& p, double T, F inputs
 }
 
 Inputs heat(double Qreq = 5000, double Tflow = 40) {
-    Inputs in; in.Qreq = Qreq; in.Tflow = Tflow; in.Tret = Tflow - 10; in.flameok = 1; in.fanrpm = 3000; in.pwater = 1.5; return in;
+    Inputs in; in.Qreq = Qreq; in.Tflow = Tflow; in.Tret = Tflow - 10; in.flameok = 1; in.fanrpm = 3000; in.pwater = 1.5; in.flowfb = 1; return in;
 }
 
 }  // namespace
@@ -358,6 +363,64 @@ TEST(BurnerSequence, PumpOverrunAfterLockout) {
     run(seq, p, 320, [](double t) { Inputs in = heat(); in.stb = (t >= 100.0) ? 1 : 0; return in; }, &log);
     EXPECT_EQ(log[2700].pump, 1.0);                                              // 270 s: 170 s after the lockout
     EXPECT_EQ(log[2900].pump, 0.0);                                              // 290 s: 190 s after the lockout
+}
+
+// REQ-BS-024: the pump fails while the burner runs: no flow feedback for the debounce time
+// (plus the one-sample delay of the feedback) -> lockout, fault 10, gas closed
+TEST(BurnerSequence, NoCirculationInRunLocks) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    auto ch = run(seq, p, 130, [](double) { return heat(); }, &log, 1e9, 1e9, 100.0);
+    EXPECT_EQ(ch.back().state, 6);
+    EXPECT_GE(ch.back().t - 100.0, 1.0);
+    EXPECT_LE(ch.back().t - 100.0, 1.3);
+    EXPECT_EQ(log.back().fault, FaultCirculation);
+    EXPECT_EQ(log.back().gas, 0);
+    EXPECT_EQ(log.back().pump, 1.0);                                  // the overrun after the lockout still commands the pump
+}
+
+// REQ-BS-025: the pump is dead from the start: lockout already in PrePurge, the gas never opens
+TEST(BurnerSequence, NoCirculationBeforeIgnitionLocks) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    auto ch = run(seq, p, 30, [](double) { return heat(); }, &log, 1e9, 1e9, 0.0);
+    const std::vector<int> expected = {0, 1, 6};
+    ASSERT_EQ(ch.size(), expected.size());
+    for (size_t i = 0; i < expected.size(); ++i) EXPECT_EQ(ch[i].state, expected[i]) << i;
+    EXPECT_EQ(log.back().fault, FaultCirculation);
+    for (const auto& o : log) EXPECT_EQ(o.gas, 0);
+}
+
+// REQ-BS-024: a flow dip shorter than the debounce time is ignored, and no flow while the pump only
+// runs the overrun (PostPurge, Wait, Idle) is not a lockout: the burner is off there
+TEST(BurnerSequence, NoCirculationIgnoresShortDipAndOverrun) {
+    Params p;
+    {   // 0.5 s without flow in Run
+        BurnerSequence seq(p);
+        std::vector<Outputs> log;
+        run(seq, p, 40, [](double) { return heat(); }, &log, 1e9, 1e9, 20.0, 20.5);
+        EXPECT_EQ(log.back().stateid, 3);
+        EXPECT_EQ(log.back().fault, FaultNone);
+    }
+    {   // the request ends at 60 s, the pump fails at 80 s during the overrun
+        BurnerSequence seq(p);
+        std::vector<Outputs> log;
+        run(seq, p, 150, [](double t) { return heat(t < 60.0 ? 5000 : 0); }, &log, 1e9, 1e9, 80.0);
+        for (const auto& o : log) EXPECT_NE(o.stateid, 6);
+        EXPECT_EQ(log.back().fault, FaultNone);
+    }
+    {   // the first sample after the pump is switched on has no flow yet (delayed feedback): no count
+        BurnerSequence seq(p);
+        Inputs in = heat(); in.flowfb = 0;
+        in.flameok = 0;                                               // no flame model here: no flame signal with the gas closed
+        seq.step(in);                                                 // initialisation
+        seq.step(in);                                                 // Idle -> PrePurge, pump command 1
+        for (int k = 0; k < p.ndeb - 1; ++k) seq.step(in);            // ndeb - 1 samples without flow
+        in.flowfb = 1;
+        for (int k = 0; k < 30; ++k) seq.step(in);
+        EXPECT_EQ(seq.outputs().stateid, 1);                          // still purging, no lockout
+        EXPECT_EQ(seq.outputs().fault, FaultNone);
+    }
 }
 
 // REQ-BS-009: a short glitch of the over-temperature or sensor condition does not lock the chart,

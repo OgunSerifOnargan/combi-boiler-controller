@@ -1,12 +1,12 @@
 % testseq.m
-% MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-023
-% Faults are injected through the flame model (tflamefail: no flame, tfalseflame: false flame), the fan model (tfanfail: fan stops), the water pressure (tpfail, pfail), the hardware limiter (tstbopen), a wrong Tflow reading (tfault, dfault)
+% MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-025
+% Faults are injected through the flame model (tflamefail: no flame, tfalseflame: false flame), the fan model (tfanfail: fan stops), the water pressure (tpfail, pfail), the hardware limiter (tstbopen), a wrong Tflow reading (tfault, dfault), the pump health (tpumpfail)
 % and the reset pulses (trst, rstperiod, rstpw)
 % and through temporary changes of Tstb, Tsmax, Hoffch, Honch, tminon and the reset pulse parameters.
 % init_params is run before every scenario, so every scenario starts from the defaults.
 % Pump command: Pumplog (0 = off, 1 = on).
 % State numbers (Stlog): 0 Idle, 1 PrePurge, 2 Ignition, 3 Run, 4 PostPurge, 5 Wait, 6 Lockout.
-% Fault numbers (Fltlog): 0 none, 1 over-temperature, 2 sensor fault, 3 ignition failure, 4 flame loss, 5 false flame, 6 fan fault, 7 water pressure (not latching: the fault goes away when the pressure is back), 8 hardware limiter (STB) tripped, 9 sensor plausibility (Tflow far below Tret in Run).
+% Fault numbers (Fltlog): 0 none, 1 over-temperature, 2 sensor fault, 3 ignition failure, 4 flame loss, 5 false flame, 6 fan fault, 7 water pressure (not latching: the fault goes away when the pressure is back), 8 hardware limiter (STB) tripped, 9 sensor plausibility (Tflow far below Tret in Run), 10 no circulation (pump commanded on, no flow feedback).
 
 TOL = 0.25;     % s, timing tolerance (two chart samples)
 
@@ -254,6 +254,29 @@ p_before = p(find(tp >= t_lock + tpumpoverrun - 10, 1));
 ok = ~isnan(t_lock) && ~isnan(t_off) && abs((t_off - t_lock) - tpumpoverrun) <= TOL && p_before == 1;
 report('REQ-BS-023', ok, sprintf('lockout at %.1f s, pump still on 10 s before the overrun ends (%d), pump off after %.1f s (expected %d s)', ...
     t_lock, p_before, t_off - t_lock, tpumpoverrun));
+
+%% scenario 23: the pump fails while the burner runs, no circulation (REQ-BS-024)
+init_params; tset = 60; tsetinit = 60; tsetfinal = 60;
+tpumpfail = 100;                 % pump health goes to 0 at 100 s: commanded on, but no flow
+out = sim('isitici','StopTime','130');
+t_lock = first_time(out.Stlog, 6);
+fl = squeeze(out.Fltlog.Data);
+tg = out.Qgaslog.Time; qg = squeeze(out.Qgaslog.Data);
+gas_after = max([0; qg(tg >= t_lock + 0.5)]);
+ok = ~isnan(t_lock) && (t_lock - tpumpfail) <= 2 && fl(end) == 10 && gas_after <= 1;
+report('REQ-BS-024', ok, sprintf('pump fails at %d s, lockout after %.2f s (max 2 s, debounce 1 s), fault = %d (expected 10), gas after lockout = %.0f W', ...
+    tpumpfail, t_lock - tpumpfail, fl(end), gas_after));
+
+%% scenario 24: the pump is dead from the start, no circulation before ignition (REQ-BS-025)
+init_params; tset = 60; tsetinit = 60; tsetfinal = 60;
+tpumpfail = 0;
+out = sim('isitici','StopTime','30');
+[tc, sc] = changes(out.Stlog);
+fl = squeeze(out.Fltlog.Data);
+gas = max(squeeze(out.Qgaslog.Data));
+ok = isequal(sc.', [0 1 6]) && fl(end) == 10 && gas <= 1;
+report('REQ-BS-025', ok, sprintf('pump dead from the start: states [%s], fault = %d (expected 10), gas = %.0f W (never opened)', ...
+    num2str(sc.'), fl(end), gas));
 
 fprintf('\n');
 
