@@ -25,6 +25,7 @@ struct Params {
     double Tsmin      = -20.0;   // degC, valid sensor range
     double Tsmax      = 130.0;   // degC
     int    ndeb       = 10;      // chart samples a fault condition must persist before lockout (debounce)
+    int    nrstmax    = 3;       // resets accepted since power-up, then the lockout is permanent
     double Qmin       = 2400.0;  // W, minimum modulated power
     double Qmax       = 24000.0; // W, maximum power
 };
@@ -76,6 +77,8 @@ private:
     int     ntry_   = 0;      // ignition attempts
     int     nOT_    = 0;      // samples the over-temperature condition has been true in a row
     int     nSR_    = 0;      // samples the sensor range condition has been true in a row
+    int     nrst_   = 0;      // resets accepted so far
+    double  rstprev_ = 0.0;   // reset input of the previous sample (edge detection)
     bool    started_ = false;
 };
 

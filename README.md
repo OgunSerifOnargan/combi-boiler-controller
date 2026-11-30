@@ -23,7 +23,7 @@ Everything is built by hand in Simulink and Stateflow and verified by automated 
 | `test_room.m` | MIL test, room temperature control over 24 h, REQ-RM-001 ... 003 |
 | `testdhw.m` | MIL test, domestic hot water, REQ-DHW-001 ... 007 |
 | `testburner.m` | MIL test, burner gas interface, REQ-BR-001 ... 002 |
-| `testseq.m` | MIL test, burner sequence and protection with fault injection, REQ-BS-001 ... 008 |
+| `testseq.m` | MIL test, burner sequence and protection with fault injection, REQ-BS-001 ... 008, 010, 011 |
 | `export_ref.m` | Logs the chart inputs and outputs of the Simulink model in 6 scenarios to `cpp/refdata/` |
 | `cpp/` | C++17 implementation of the burner sequence and the burner gas calculation, unit tests and back-to-back test (GoogleTest, CMake) |
 | `.github/workflows/ci.yml` | Continuous integration: build and test, once as release and once with AddressSanitizer and UBSan |
@@ -99,9 +99,16 @@ The picture is the design diagram of the chart (drawn from the implemented state
 | Run | the only state with gas. `Qout = Qreq`, derated above `Tlimit` = 90 °C, reduced to `Qmin` if flow minus return exceeds `dTmax` = 30 K. Runs at least `tminon` = 30 s |
 | PostPurge | gas off, fan on for `tpostpurge` = 10 s |
 | Wait | anti-cycling hold of `tminoff` = 60 s |
-| Lockout | all outputs off until a reset. Outside the `Operation` superstate |
+| Lockout | all outputs off until a valid reset (see below). Outside the `Operation` superstate |
 
-Faults: 1 over-temperature (`Tflow > Tstb` = 95 °C), 2 sensor out of range (`Tsmin` = -20 ... `Tsmax` = 130 °C), 3 ignition failure (three failed attempts), 4 flame lost during Run. The over-temperature and sensor transitions start at the border of the superstate `Operation`, so they act from every state of it ("any state"). The flame signal and the reset are test inputs (Step blocks `tflamefail`, `trst`) and are used for fault injection.
+Faults: 1 over-temperature (`Tflow > Tstb` = 95 °C), 2 sensor out of range (`Tsmin` = -20 ... `Tsmax` = 130 °C), 3 ignition failure (three failed attempts), 4 flame lost during Run. The over-temperature and sensor transitions start at the border of the superstate `Operation`, so they act from every state of it ("any state").
+
+Fault management:
+
+- **Debounce:** the over-temperature and sensor conditions have to persist for `tdeb` = 1 s (`ndeb` = 10 samples, counters `nOT`, `nSR` in the `during` action of `Operation`) before the chart locks out. A shorter glitch is ignored and a gap restarts the counter.
+- **Reset:** the reset acts on a rising edge only (`rst > 0 && rstprev <= 0`), so a reset input that is stuck at 1 does not release the lockout. At most `nrstmax` = 3 resets are accepted since power-up (counter `nrst`, not reset by the chart); after that the lockout is permanent.
+
+The flame signal and the reset are test inputs and are used for fault injection: `flameok` is a Step block (`tflamefail`), `rst` is a Pulse Generator (first pulse at `trst`, period `rstperiod`, width `rstpw` percent; by default one pulse that stays at 1).
 
 ### Setpoint modes (`hcmode`)
 
@@ -135,8 +142,8 @@ The burner sequence chart and the burner gas calculation are re-implemented by h
 
 How it is checked:
 
-1. **Unit tests** (`cpp/tests/test_burner_sequence.cpp`): the scenarios of `testseq.m` and `testburner.m` (REQ-BS-001 ... 008, REQ-BR-001 ... 002), plus the power limits in state Run (upper and lower limit, derating above `Tlimit`, reduction at a large flow-return difference).
-2. **Back-to-back test** (`cpp/tests/test_back_to_back.cpp`): `export_ref.m` runs the Simulink model in 6 scenarios (normal start, ignition failure, flame loss with reset, fast cycling, over-temperature, sensor range) and logs the inputs and outputs of the chart at every sample. The C++ chart gets the same inputs and must produce the same outputs (state, fault, fan, gas, ignitor, power) in every sample. All 6 scenarios match over more than 19000 samples.
+1. **Unit tests** (`cpp/tests/test_burner_sequence.cpp`): the scenarios of `testseq.m` and `testburner.m` (REQ-BS-001 ... 008, REQ-BR-001 ... 002), plus the debounce (REQ-BS-009), the edge-triggered reset and the reset limit (REQ-BS-010, 011) and the power limits in state Run (upper and lower limit, derating above `Tlimit`, reduction at a large flow-return difference).
+2. **Back-to-back test** (`cpp/tests/test_back_to_back.cpp`): `export_ref.m` runs the Simulink model in 8 scenarios (normal start, ignition failure, flame loss with reset, fast cycling, over-temperature, sensor range, stuck reset input, reset limit) and logs the inputs and outputs of the chart at every sample. The C++ chart gets the same inputs and must produce the same outputs (state, fault, fan, gas, ignitor, power) in every sample. All 8 scenarios match over more than 25000 samples.
 3. **CI** (`.github/workflows/ci.yml`): on every push, build and run all tests, once as a normal build and once with AddressSanitizer and UndefinedBehaviorSanitizer.
 
 If the chart is changed, run `export_ref.m` again, adapt the C++ code and run the tests. The back-to-back test shows immediately where the two implementations differ.
@@ -167,17 +174,21 @@ Scope and limits of the C++ part:
 | Flame loss at 300 s | lockout in the same sample, fault 4, no gas |
 | Anti-cycling (narrow hysteresis forces fast cycling) | gas closed at least 75.1 s between burns (limit 60 s), 5 cycles |
 | Minimum burn time (`tminon` set to 100 s for the test) | shortest burn 100.0 s over 5 burns |
-| Over-temperature (`Tstb` set to 50 °C) | lockout at 58.0 s, fault 1, no gas |
-| Sensor range (`Tsmax` set to 40 °C) | lockout at 27.8 s, fault 2, no gas |
+| Over-temperature (`Tstb` set to 50 °C) | lockout at 59.0 s (1 s debounce), fault 1, no gas |
+| Sensor range (`Tsmax` set to 40 °C) | lockout at 28.8 s (1 s debounce), fault 2, no gas |
 | Reset | lockout left in the same sample as the reset (330 s) |
+| Reset input stuck at 1 | lockout is not released (rising edge needed) |
+| Reset limit (ignition failure every time, reset pulse every 20 s) | 3 resets accepted, then permanent lockout |
+| Fault debounce (C++ unit tests) | a 0.5 s over-temperature or sensor glitch is ignored, a 1 s fault locks after 1 s |
 
 ## Known limitations
 
 - **Settling margin of REQ-CH-001:** the flow temperature is inside the +/-1 K band after 365.5 s against a limit of 400 s (margin about 35 s). The time includes the 6 s start sequence and a slow tail of the PI controller. The original "first time at 59.9 °C" criterion is not used: it was 929.7 s, because the sensor lag and quantisation make the reading touch 59.9 °C late. It is printed as information only.
 - **Steady-state error and quantisation:** REQ-CH-003 passes with 0.055 K against 0.1 K; the sensor resolution is 0.1 K, so the limit cannot be tightened much.
 - **Start sequence delay:** a request is executed after about 6 s (pre-purge and flame proving). The PI keeps integrating during the start sequence and the Wait state (no windup handling for the sequence yet).
-- **Protection uses the sensor reading:** the over-temperature limit sees the temperature with the 5 s lag of the sensor (lockout at 58.0 s although the true temperature crossed 50 °C at about 52.7 s). A real safety limiter would use an independent sensor.
-- **The reset is a level, not a pulse:** in the test the `rst` signal stays 1 after 330 s, so a new lockout would be reset immediately. A real reset must be edge-triggered with a limited number of resets.
+- **Protection uses the sensor reading:** the over-temperature limit sees the temperature with the 5 s lag of the sensor and the 1 s debounce (lockout at 59.0 s although the true temperature crossed 50 °C at about 52.7 s). A real safety limiter would use an independent sensor.
+- **Debounce is not tested in Simulink with a glitch:** the Simulink tests only check the 1 s delay of a lasting fault; the ignoring of short glitches is covered by the C++ unit tests (there is no glitch injection in the model yet).
+- **Reset counter without a time window:** the `nrstmax` = 3 resets are counted since power-up. A real device would also reset the counter after a period without faults.
 - **Flame signal and reset are test inputs:** there is no flame sensor model. Faults are injected by Step blocks.
 - **Not implemented:** pump overrun (`tpumpoverrun` exists in `init_params.m` but is not used), frost protection, user shift on the heating curve, mode manager, rate limiter on the power request.
 - **C++ port covers the burner sequence and the burner gas calculation only;** the PI controller is not ported yet.

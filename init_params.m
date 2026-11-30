@@ -30,10 +30,13 @@ dTmax        = 30;    % K, maximum flow-return temperature difference, power is 
 Tsmin        = -20;   % degC, sensor reading below this is treated as a sensor fault (fault 2)
 Tsmax        = 130;   % degC, sensor reading above this is treated as a sensor fault (fault 2)
 tdeb         = 1;     % s, debounce time: over-temperature and sensor faults must persist this long before lockout
+nrstmax      = 3;     % -, number of resets accepted since power-up, after that the lockout is permanent
 
 % inputs from the outside world, used for fault injection in tests (1e9 s = never happens)
 tflamefail   = 1e9;   % s, time the flame signal drops to 0 (0 = no flame from the start, ignition failure)
 trst         = 1e9;   % s, time the reset input goes to 1
+rstperiod    = 1e9;   % s, period of the reset pulses (1e9 = a single level that stays at 1)
+rstpw        = 10;    % %, width of a reset pulse in percent of rstperiod
 
 %% ===== heating circuit (isitici.slx, Controller.slx) =====
 % plant v2: two-node model (boiler heat exchanger Tf, radiator circuit Tr)

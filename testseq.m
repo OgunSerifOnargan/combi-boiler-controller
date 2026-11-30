@@ -1,7 +1,7 @@
 % testseq.m
 % MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-008
 % Faults are injected through the Step blocks flameok (time tflamefail) and rst (time trst)
-% and through temporary changes of Tstb, Tsmax, Hoffch, Honch and tminon.
+% and through temporary changes of Tstb, Tsmax, Hoffch, Honch, tminon and the reset pulse parameters.
 % init_params is run before every scenario, so every scenario starts from the defaults.
 % State numbers (Stlog): 0 Idle, 1 PrePurge, 2 Ignition, 3 Run, 4 PostPurge, 5 Wait, 6 Lockout.
 % Fault numbers (Fltlog): 0 none, 1 over-temperature, 2 sensor fault, 3 ignition failure, 4 flame loss.
@@ -101,6 +101,28 @@ if isempty(k_exit), t_exit = NaN; else, t_exit = t(k_exit); end
 ok = ~isnan(t_lock) && ~isnan(t_exit) && (t_exit - trst) <= 0.5;
 report('REQ-BS-008', ok, sprintf('locked at %.1f s, reset at %d s, lockout left after %.2f s (max 0.5 s)', ...
     t_lock, trst, t_exit - trst));
+
+%% scenario 9: a reset input that is already 1 does not release the lockout (REQ-BS-010)
+init_params; tset = 60; tsetinit = 60; tsetfinal = 60;
+tflamefail = 300; trst = 0;      % reset input is 1 from the start (stuck button), flame lost at 300 s
+out = sim('isitici','StopTime','340');
+t = out.Stlog.Time; s = squeeze(out.Stlog.Data);
+t_lock = first_time(out.Stlog, 6);
+ok = ~isnan(t_lock) && all(s(t >= t_lock) == 6);
+report('REQ-BS-010', ok, sprintf('reset input held at 1: locked at %.1f s and still locked at %d s (reset acts on the rising edge only)', ...
+    t_lock, 340));
+
+%% scenario 10: at most nrstmax resets, then the lockout is permanent (REQ-BS-011)
+init_params; tset = 60; tsetinit = 60; tsetfinal = 60;
+tflamefail = 0;                  % no flame at all: every start ends in lockout (fault 3)
+trst = 30; rstperiod = 20; rstpw = 10;     % 2 s reset pulse every 20 s from 30 s on
+out = sim('isitici','StopTime','300');
+[tc, sc] = changes(out.Stlog);
+resets = sum(sc(1:end-1) == 6 & sc(2:end) ~= 6);
+fl = squeeze(out.Fltlog.Data);
+ok = (resets == nrstmax) && sc(end) == 6 && fl(end) == 3;
+report('REQ-BS-011', ok, sprintf('%d resets accepted (max %d), then permanent lockout, final state %d, fault = %d (expected 3)', ...
+    resets, nrstmax, sc(end), fl(end)));
 fprintf('\n');
 
 function [tc, sc] = changes(ts)

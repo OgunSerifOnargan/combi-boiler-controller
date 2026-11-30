@@ -52,7 +52,7 @@ cleanup = onCleanup(@() local_cleanup(mdl, tmpLines, tmpBlocks));
 
 % parameters written next to every scenario
 pnames = {'Tsch','tprepurge','tflame','tignsafety','nmax','tpostpurge','tminoff','tminon', ...
-          'Tstb','Tlimit','dTmax','Tsmin','Tsmax','ndeb','Qmin','Qmax'};
+          'Tstb','Tlimit','dTmax','Tsmin','Tsmax','ndeb','nrstmax','Qmin','Qmax'};
 
 % scenarios: name, setup code, stop time
 sc = {
@@ -62,6 +62,8 @@ sc = {
   'cycling',    'tset=35; tsetinit=35; tsetfinal=35; Hoffch=0.5; Honch=0.5; tminon=100;',   1200
   'overtemp',   'tset=60; tsetinit=60; tsetfinal=60; Tstb=50;',                              120
   'sensorrng',  'tset=60; tsetinit=60; tsetfinal=60; Tsmax=40;',                             100
+  'resetheld',  'tset=60; tsetinit=60; tsetfinal=60; tflamefail=300; trst=0;',               400
+  'resetcount', 'tset=60; tsetinit=60; tsetfinal=60; tflamefail=0; trst=30; rstperiod=20; rstpw=10;', 300
 };
 
 for s = 1:size(sc, 1)

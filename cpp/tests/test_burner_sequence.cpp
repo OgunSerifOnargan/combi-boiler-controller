@@ -2,6 +2,7 @@
 // (REQ-BS-001 ... 008, REQ-BR-001 ... 002).
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <vector>
 
 #include "burner.hpp"
@@ -153,6 +154,35 @@ TEST(BurnerSequence, ResetLeavesLockout) {
         else if (lock && !left) { left = true; EXPECT_NEAR(c.t, 30.0, 0.5); }   // first change after the lockout
     }
     EXPECT_TRUE(lock); EXPECT_TRUE(left);
+}
+
+// REQ-BS-010: a reset acts on the rising edge only. A reset input that is already 1 when the
+// lockout starts (stuck button) does not release it
+TEST(BurnerSequence, ResetNeedsRisingEdge) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    // flame lost at 20 s, reset input high from the start: stays locked
+    auto ch = run(seq, p, 29, [](double t) { Inputs in = heat(); in.flameok = (t < 20) ? 1 : 0; in.rst = 1; return in; }, &log);
+    EXPECT_EQ(ch.back().state, 6);
+    // the input falls and rises again: now the lockout is released
+    BurnerSequence seq2(p);
+    ch = run(seq2, p, 40, [](double t) {
+        Inputs in = heat(); in.flameok = (t < 20) ? 1 : 0; in.rst = (t < 25 || t >= 35) ? 1 : 0; return in; }, &log);
+    bool lock = false; double tleave = -1;
+    for (const auto& c : ch) { if (c.state == 6) lock = true; else if (lock && tleave < 0) tleave = c.t; }
+    EXPECT_NEAR(tleave, 35.0, 0.25);
+}
+
+// REQ-BS-011: at most nrstmax resets, then the lockout is permanent
+TEST(BurnerSequence, ResetLimit) {
+    Params p; BurnerSequence seq(p);
+    // no flame at all (ignition failure each time), 2 s reset pulse every 20 s from 30 s on
+    auto ch = run(seq, p, 400, [](double t) {
+        Inputs in = heat(); in.flameok = 0; in.rst = (t >= 30 && std::fmod(t - 30, 20.0) < 2.0) ? 1 : 0; return in; });
+    int resets = 0;
+    for (size_t j = 1; j < ch.size(); ++j) if (ch[j - 1].state == 6 && ch[j].state != 6) ++resets;
+    EXPECT_EQ(resets, p.nrstmax);
+    EXPECT_EQ(ch.back().state, 6);
 }
 
 // Run state power limits

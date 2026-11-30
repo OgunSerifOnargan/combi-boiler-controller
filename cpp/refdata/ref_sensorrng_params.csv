@@ -12,5 +12,6 @@ dTmax,30
 Tsmin,-20
 Tsmax,40
 ndeb,10
+nrstmax,3
 Qmin,2400
 Qmax,24000

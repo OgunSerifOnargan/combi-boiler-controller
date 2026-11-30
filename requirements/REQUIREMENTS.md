@@ -67,7 +67,7 @@ Gas power Qgas = Qreq / etanom (etanom = 0.975), limited to Qgasmax = 24.6 kW. H
 
 ## Burner sequence and protection (BS)
 
-Stateflow chart `BurnerSequence`, sample time 0.1 s. Parameters: prepurge 5 s, flame proving 1 s, ignition safety time 3 s, at most 3 ignition attempts, postpurge 10 s, minimum off time 60 s, minimum on time 30 s, over-temperature limit Tstb = 95 °C, valid sensor range -20 ... 130 °C. Faults are injected by the flame signal (`tflamefail`), the reset (`trst`) and by changing parameters for the scenario. Timing tolerance: 0.25 s (two samples).
+Stateflow chart `BurnerSequence`, sample time 0.1 s. Parameters: prepurge 5 s, flame proving 1 s, ignition safety time 3 s, at most 3 ignition attempts, postpurge 10 s, minimum off time 60 s, minimum on time 30 s, over-temperature limit Tstb = 95 °C, valid sensor range -20 ... 130 °C, fault debounce time 1 s (10 samples), at most 3 resets (`nrstmax`). Faults are injected by the flame signal (`tflamefail`), the reset pulses (`trst`, `rstperiod`, `rstpw`) and by changing parameters for the scenario. Timing tolerance: 0.25 s (two samples).
 
 | ID | Requirement | Test |
 |---|---|---|
@@ -76,10 +76,13 @@ Stateflow chart `BurnerSequence`, sample time 0.1 s. Parameters: prepurge 5 s, f
 | REQ-BS-003 | If the flame is lost in Run, the chart goes to Lockout within 1 s with fault 4 and the gas is closed. | testseq.m |
 | REQ-BS-004 | Anti-cycling: after a burn the gas valve stays closed for at least the minimum off time (60 s), even when the controller requests heat again immediately. Scenario: low load with narrow hysteresis (0.5 K) that forces fast cycling. | testseq.m |
 | REQ-BS-005 | Minimum burn time: a burn lasts at least `tminon`. The scenario sets `tminon` to 100 s, longer than the natural burn time of about 45 s, so the hold is active. | testseq.m |
-| REQ-BS-006 | If the flow temperature exceeds the limit Tstb, the chart goes to Lockout with fault 1 and the gas is closed. Scenario: Tstb lowered to 50 °C. The decision is based on the sensor reading. | testseq.m |
-| REQ-BS-007 | If the flow temperature reading leaves the valid range, the chart goes to Lockout with fault 2 and the gas is closed. Scenario: Tsmax lowered to 40 °C. | testseq.m |
-| REQ-BS-008 | A reset (`rst > 0`) leaves Lockout within 0.5 s. | testseq.m |
+| REQ-BS-006 | If the flow temperature exceeds the limit Tstb for the debounce time (1 s), the chart goes to Lockout with fault 1 and the gas is closed. Scenario: Tstb lowered to 50 °C. The decision is based on the sensor reading. | testseq.m |
+| REQ-BS-007 | If the flow temperature reading leaves the valid range for the debounce time (1 s), the chart goes to Lockout with fault 2 and the gas is closed. Scenario: Tsmax lowered to 40 °C. | testseq.m |
+| REQ-BS-008 | A reset (rising edge of `rst`) leaves Lockout within 0.5 s. | testseq.m |
+| REQ-BS-009 | A fault condition of over-temperature or sensor range that lasts less than the debounce time (1 s) does not lock the chart; a lasting one locks after the debounce time. | `cpp/tests/test_burner_sequence.cpp` (short glitch), testseq.m REQ-BS-006/007 (delay of a lasting fault) |
+| REQ-BS-010 | A reset input that is already 1 when the lockout starts (stuck button) does not release the lockout; only a rising edge does. | testseq.m, `cpp/tests/test_burner_sequence.cpp` |
+| REQ-BS-011 | At most 3 resets are accepted since power-up (`nrstmax`); after that the lockout is permanent. Scenario: ignition failure every time, reset pulse every 20 s. | testseq.m, `cpp/tests/test_burner_sequence.cpp` |
 
 ## Not covered yet
 
-Pump overrun, frost protection, edge-triggered reset with a reset counter, independent safety sensor, flame sensor model. See the "Known limitations" section in the README.
+Pump overrun, frost protection, reset counter with a time window, independent safety sensor, flame sensor model, false flame detection, glitch injection in the Simulink model. See the "Known limitations" section in the README.
