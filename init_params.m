@@ -1,3 +1,4 @@
+
 % init_params.m
 % Single parameter file for the whole repo.
 % Run it before opening or running isitici.slx or dhwplant.slx.
@@ -45,6 +46,17 @@ rpmnom       = 3000;  % rpm, fan speed when the fan command is on (pre-purge, ig
 tauf         = 1.0;   % s, time constant of the fan speed (first order)
 tfanfail     = 1e9;   % s, time the fan stops (blocked or driver failure), 1e9 = never happens
 rpmok        = 0.8*rpmnom;  % rpm, the fan counts as running at or above this speed (80 % of nominal), used by the BurnerSequence chart
+
+%% ===== water pressure (Step block pwater in isitici.slx) =====
+% heating circuit water pressure as the driver layer delivers it (sensor signal already converted to bar).
+% All values are assumptions (typical orders of magnitude for a sealed heating circuit, safety valve at about 3 bar).
+pnom         = 1.5;   % bar, normal water pressure of the circuit
+pfail        = 0.3;   % bar, pressure after the fault (0.3 = leak, 3.0 = overpressure), fault injection
+tpfail       = 1e9;   % s, time the pressure changes to pfail, 1e9 = never happens
+pstopmin     = 0.5;   % bar, below this pressure the burner must not run (used by the BurnerSequence chart)
+pstartmin    = 0.8;   % bar, the burner may run again above this pressure (hysteresis against the lower limit)
+pstopmax     = 2.8;   % bar, above this pressure the burner must not run (below the safety valve)
+pstartmax    = 2.5;   % bar, the burner may run again below this pressure (hysteresis against the upper limit)
 
 %% ===== heating circuit (isitici.slx, Controller.slx) =====
 % plant v2: two-node model (boiler heat exchanger Tf, radiator circuit Tr)

@@ -1,11 +1,11 @@
 % testseq.m
-% MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-015
-% Faults are injected through the flame model (tflamefail: no flame, tfalseflame: false flame), the fan model (tfanfail: fan stops)
+% MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-018
+% Faults are injected through the flame model (tflamefail: no flame, tfalseflame: false flame), the fan model (tfanfail: fan stops), the water pressure (tpfail, pfail)
 % and the reset pulses (trst, rstperiod, rstpw)
 % and through temporary changes of Tstb, Tsmax, Hoffch, Honch, tminon and the reset pulse parameters.
 % init_params is run before every scenario, so every scenario starts from the defaults.
 % State numbers (Stlog): 0 Idle, 1 PrePurge, 2 Ignition, 3 Run, 4 PostPurge, 5 Wait, 6 Lockout.
-% Fault numbers (Fltlog): 0 none, 1 over-temperature, 2 sensor fault, 3 ignition failure, 4 flame loss, 5 false flame, 6 fan fault.
+% Fault numbers (Fltlog): 0 none, 1 over-temperature, 2 sensor fault, 3 ignition failure, 4 flame loss, 5 false flame, 6 fan fault, 7 water pressure (not latching: the fault goes away when the pressure is back).
 
 TOL = 0.25;     % s, timing tolerance (two chart samples)
 
@@ -170,6 +170,33 @@ gas = max(squeeze(out.Qgaslog.Data));
 ok = isequal(sc.', [0 6]) && (t_lock - tfalseflame) <= 2 && fl(end) == 5 && gas <= 1;
 report('REQ-BS-015', ok, sprintf('false flame in Idle at %d s: states %s, lockout after %.2f s (max 2 s), fault = %d (expected 5), gas = %.0f W', ...
     tfalseflame, mat2str(sc.'), t_lock - tfalseflame, fl(end), gas));
+
+%% scenario 15: water pressure too low from the start, the burner must not start (REQ-BS-016)
+init_params; tset = 60; tsetinit = 60; tsetfinal = 60;
+tpfail = 0; pfail = 0.3;         % leak: 0.3 bar from the start (limit pstopmin = 0.5 bar)
+out = sim('isitici','StopTime','30');
+[tc, sc] = changes(out.Stlog);
+fl = squeeze(out.Fltlog.Data);
+gas = max(squeeze(out.Qgaslog.Data));
+ok = isequal(sc.', 0) && fl(end) == 7 && gas <= 1;
+report('REQ-BS-016', ok, sprintf('low pressure (%.1f bar) from the start: states %s (stays Idle), fault = %d (expected 7), gas = %.0f W', ...
+    pfail, mat2str(sc.'), fl(end), gas));
+
+%% scenario 16 and 17: water pressure leaves the allowed range while the burner runs (REQ-BS-017, REQ-BS-018)
+cases = {'REQ-BS-017', 0.3, 'too low'; 'REQ-BS-018', 3.0, 'too high'};
+for c = 1:size(cases, 1)
+    init_params; tset = 60; tsetinit = 60; tsetfinal = 60;
+    tpfail = 100; pfail = cases{c, 2};
+    out = sim('isitici','StopTime','130');
+    t_stop = first_time(out.Stlog, 4);                  % Run ends: PostPurge closes the gas
+    s = squeeze(out.Stlog.Data);
+    fl = squeeze(out.Fltlog.Data);
+    tg = out.Qgaslog.Time; qg = squeeze(out.Qgaslog.Data);
+    gas_after = max([0; qg(tg >= t_stop + 0.5)]);
+    ok = ~isnan(t_stop) && (t_stop - tpfail) >= 0.8 && (t_stop - tpfail) <= 1.5 && all(s ~= 6) && fl(end) == 7 && gas_after <= 1;
+    report(cases{c, 1}, ok, sprintf('pressure %s (%.1f bar) at %d s: burner stopped after %.2f s (debounce 1 s), no lockout, fault = %d (expected 7), gas after stop = %.0f W', ...
+        cases{c, 3}, pfail, tpfail, t_stop - tpfail, fl(end), gas_after));
+end
 fprintf('\n');
 
 function [tc, sc] = changes(ts)

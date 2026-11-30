@@ -35,6 +35,7 @@ Params toParams(const std::map<std::string, double>& m) {
     p.tpostpurge = m.at("tpostpurge"); p.tminoff = m.at("tminoff"); p.tminon = m.at("tminon");
     p.Tstb = m.at("Tstb"); p.Tlimit = m.at("Tlimit"); p.dTmax = m.at("dTmax");
     p.ndeb = static_cast<int>(m.at("ndeb")); p.nrstmax = static_cast<int>(m.at("nrstmax")); p.Tsmin = m.at("Tsmin"); p.Tsmax = m.at("Tsmax"); p.Qmin = m.at("Qmin"); p.Qmax = m.at("Qmax"); p.rpmok = m.at("rpmok");
+    p.pstopmin = m.at("pstopmin"); p.pstartmin = m.at("pstartmin"); p.pstopmax = m.at("pstopmax"); p.pstartmax = m.at("pstartmax");
     return p;
 }
 
@@ -55,7 +56,7 @@ void compare(const std::string& name) {
         const auto v = split(line);
         auto get = [&](const char* n) { return std::stod(v[col.at(n)]); };
         Inputs in; in.Qreq = get("Qreq"); in.Tflow = get("Tflow"); in.Tret = get("Tret");
-        in.flameok = get("flameok"); in.rst = get("rst"); in.fanrpm = get("fanrpm");
+        in.flameok = get("flameok"); in.rst = get("rst"); in.fanrpm = get("fanrpm"); in.pwater = get("pwater");
         const Outputs o = seq.step(in);
         const bool ok = std::fabs(o.Qout - get("Qout")) < 1e-6 && std::fabs(o.fan - get("fan")) < 1e-9 &&
                         std::fabs(o.gas - get("gas")) < 1e-9 && std::fabs(o.ignitor - get("ignitor")) < 1e-9 &&
@@ -86,3 +87,6 @@ TEST(BackToBack, FalseFlame) { compare("falseflame"); }
 TEST(BackToBack, FanStopped)  { compare("fanstop"); }
 TEST(BackToBack, FanStopsInRun) { compare("fanrun"); }
 TEST(BackToBack, FlameInIdle) { compare("flameidle"); }
+TEST(BackToBack, PressureLowFromStart) { compare("presslow0"); }
+TEST(BackToBack, PressureLowInRun) { compare("presslowrun"); }
+TEST(BackToBack, PressureHighInRun) { compare("presshighrun"); }

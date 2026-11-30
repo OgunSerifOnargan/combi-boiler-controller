@@ -52,7 +52,7 @@ cleanup = onCleanup(@() local_cleanup(mdl, tmpLines, tmpBlocks));
 
 % parameters written next to every scenario
 pnames = {'Tsch','tprepurge','tflame','tignsafety','nmax','tpostpurge','tminoff','tminon', ...
-          'Tstb','Tlimit','dTmax','Tsmin','Tsmax','ndeb','nrstmax','Qmin','Qmax','rpmok'};
+          'Tstb','Tlimit','dTmax','Tsmin','Tsmax','ndeb','nrstmax','Qmin','Qmax','rpmok','pstopmin','pstartmin','pstopmax','pstartmax'};
 
 % scenarios: name, setup code, stop time
 sc = {
@@ -68,8 +68,12 @@ sc = {
   'fanstop',    'tset=60; tsetinit=60; tsetfinal=60; tfanfail=0;',                                 40
   'fanrun',     'tset=60; tsetinit=60; tsetfinal=60; tfanfail=100;',                              130
   'flameidle',  'tset=20; tsetinit=20; tsetfinal=20; tfalseflame=50;',                            100
+  'presslow0',  'tset=60; tsetinit=60; tsetfinal=60; tpfail=0; pfail=0.3;',                        40
+  'presslowrun','tset=60; tsetinit=60; tsetfinal=60; tpfail=100; pfail=0.3;',                    200
+  'presshighrun','tset=60; tsetinit=60; tsetfinal=60; tpfail=100; pfail=3.0;',                   200
 };
 
+try
 for s = 1:size(sc, 1)
     init_params;
     eval(sc{s, 1+1});
@@ -96,6 +100,11 @@ for s = 1:size(sc, 1)
     end
     fclose(f);
     fprintf('%-10s %6d samples written\n', sc{s,1}, n);
+end
+catch ME
+    local_cleanup(mdl, tmpLines, tmpBlocks);   % also after an error: remove the temporary blocks
+    clear cleanup
+    rethrow(ME);
 end
 init_params;
 clear cleanup      % removes the temporary logging blocks from the model now

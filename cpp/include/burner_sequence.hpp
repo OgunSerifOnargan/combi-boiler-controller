@@ -8,7 +8,7 @@ namespace boiler {
 enum class State : int { Idle = 0, PrePurge = 1, Ignition = 2, Run = 3, PostPurge = 4, Wait = 5, Lockout = 6 };
 
 // Fault codes (same as the Simulink output "fault")
-enum Fault : int { FaultNone = 0, FaultOverTemp = 1, FaultSensor = 2, FaultIgnition = 3, FaultFlameLoss = 4, FaultFalseFlame = 5, FaultFan = 6 };
+enum Fault : int { FaultNone = 0, FaultOverTemp = 1, FaultSensor = 2, FaultIgnition = 3, FaultFlameLoss = 4, FaultFalseFlame = 5, FaultFan = 6, FaultPressure = 7 };
 
 struct Params {
     double Ts         = 0.1;     // s, chart sample time
@@ -29,6 +29,10 @@ struct Params {
     double Qmin       = 2400.0;  // W, minimum modulated power
     double Qmax       = 24000.0; // W, maximum power
     double rpmok      = 2400.0;  // rpm, the fan counts as running at or above this speed
+    double pstopmin   = 0.5;     // bar, below this water pressure the burner must not run
+    double pstartmin  = 0.8;     // bar, the burner may run again above this pressure
+    double pstopmax   = 2.8;     // bar, above this water pressure the burner must not run
+    double pstartmax  = 2.5;     // bar, the burner may run again below this pressure
 };
 
 struct Inputs {
@@ -38,6 +42,7 @@ struct Inputs {
     double flameok = 0.0;  // > 0: flame detected
     double rst     = 0.0;  // > 0: reset request
     double fanrpm  = 0.0;  // rpm, fan speed (the driver layer converts the tach pulses)
+    double pwater  = 0.0;  // bar, water pressure (the driver layer converts the sensor signal)
 };
 
 struct Outputs {
@@ -81,6 +86,8 @@ private:
     int     nSR_    = 0;      // samples the sensor range condition has been true in a row
     int     nFan_   = 0;      // samples the fan was too slow in a row (only where it must run)
     int     nFF_    = 0;      // samples a flame signal was present with the gas closed in a row
+    int     nP_     = 0;      // samples the water pressure was outside the stop band in a row
+    bool    pok_    = false;  // water pressure allows the burner (with hysteresis); not a latching fault
     int     nrst_   = 0;      // resets accepted so far
     double  rstprev_ = 0.0;   // reset input of the previous sample (edge detection)
     bool    started_ = false;

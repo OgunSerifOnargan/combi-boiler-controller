@@ -1,5 +1,5 @@
 // Unit tests of the C++ burner sequence. The scenarios mirror testseq.m / testburner.m
-// (REQ-BS-001 ... 015, REQ-BR-001 ... 002).
+// (REQ-BS-001 ... 018, REQ-BR-001 ... 002).
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -42,7 +42,7 @@ std::vector<Change> run(BurnerSequence& seq, const Params& p, double T, F inputs
 }
 
 Inputs heat(double Qreq = 5000, double Tflow = 40) {
-    Inputs in; in.Qreq = Qreq; in.Tflow = Tflow; in.Tret = Tflow - 10; in.flameok = 1; in.fanrpm = 3000; return in;
+    Inputs in; in.Qreq = Qreq; in.Tflow = Tflow; in.Tret = Tflow - 10; in.flameok = 1; in.fanrpm = 3000; in.pwater = 1.5; return in;
 }
 
 }  // namespace
@@ -188,6 +188,75 @@ TEST(BurnerSequence, FlameWithoutGasInIdleLocks) {
     EXPECT_NEAR(ch[1].t - 50.0, p.ndeb * p.Ts, 0.25);
     EXPECT_EQ(log.back().fault, FaultFalseFlame);
     EXPECT_EQ(log.back().gas, 0);
+}
+
+// REQ-BS-016: water pressure too low from the start, the burner does not start (not a lockout)
+TEST(BurnerSequence, LowPressureBlocksStart) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    auto ch = run(seq, p, 30, [](double) { Inputs in = heat(); in.pwater = 0.3; return in; }, &log);
+    ASSERT_EQ(ch.size(), 1u);
+    EXPECT_EQ(ch[0].state, 0);
+    EXPECT_EQ(log.back().fault, FaultPressure);
+    double gasMax = 0; for (const auto& o : log) gasMax = std::max(gasMax, o.gas);
+    EXPECT_EQ(gasMax, 0.0);
+}
+
+// REQ-BS-017 and REQ-BS-018: water pressure leaves the allowed range while the burner runs
+static void pressureLostInRun(double pbad) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    auto ch = run(seq, p, 130, [pbad](double t) { Inputs in = heat(); in.pwater = (t >= 100.0) ? pbad : 1.5; return in; }, &log);
+    double tstop = -1;
+    for (const auto& c : ch) if (c.state == 4 && c.t > 100.0) { tstop = c.t; break; }
+    ASSERT_GT(tstop, 0.0);
+    EXPECT_GE(tstop - 100.0, 0.8);
+    EXPECT_LE(tstop - 100.0, 1.5);                                   // debounce time (1 s)
+    for (const auto& c : ch) EXPECT_NE(c.state, 6);                  // no lockout
+    EXPECT_EQ(log.back().fault, FaultPressure);
+    EXPECT_EQ(log.back().gas, 0);
+}
+TEST(BurnerSequence, LowPressureStopsBurner)  { pressureLostInRun(0.3); }
+TEST(BurnerSequence, HighPressureStopsBurner) { pressureLostInRun(3.0); }
+
+// The burner starts again only when the pressure is back inside the start band (hysteresis);
+// the fault goes away with the pressure
+TEST(BurnerSequence, PressureHysteresisAndRecovery) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    auto ch = run(seq, p, 400, [](double t) {
+        Inputs in = heat();
+        in.pwater = (t < 100.0) ? 1.5 : (t < 120.0) ? 0.3 : (t < 200.0) ? 0.6 : 1.5;   // 0.6 bar: above the stop, below the start limit
+        return in; }, &log);
+    for (const auto& c : ch) {
+        if (c.state == 1) { EXPECT_TRUE(c.t < 100.0 || c.t >= 200.0); }   // no start while 0.3 ... 0.6 bar
+    }
+    EXPECT_EQ(log[1500].fault, FaultPressure);                                             // at 150 s: still in the anti-cycling hold
+    EXPECT_EQ(log[1500].stateid, 5);
+    EXPECT_EQ(log[1800].fault, FaultPressure);                                             // at 180 s: Idle, blocked by the pressure (0.6 bar)
+    EXPECT_EQ(log[1800].stateid, 0);
+    EXPECT_EQ(log[2100].fault, FaultNone);                                                 // at 210 s: pressure ok, burning again
+    EXPECT_EQ(log[2100].stateid == 1 || log[2100].stateid == 2 || log[2100].stateid == 3, true);
+}
+
+// a short pressure dip (shorter than the debounce time) is ignored
+TEST(BurnerSequence, ShortPressureDipIsIgnored) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    run(seq, p, 40, [](double t) { Inputs in = heat(); in.pwater = (t >= 20.0 && t < 20.5) ? 0.2 : 1.5; return in; }, &log);
+    EXPECT_EQ(log.back().stateid, 3);
+    EXPECT_EQ(log.back().fault, FaultNone);
+}
+
+// the pressure is lost during the pre-purge: back to Idle, the gas was never opened
+TEST(BurnerSequence, PressureLostInPrePurgeReturnsToIdle) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    auto ch = run(seq, p, 20, [](double t) { Inputs in = heat(); in.pwater = (t >= 2.0) ? 0.3 : 1.5; return in; }, &log);
+    ASSERT_EQ(ch.size(), 3u);
+    EXPECT_EQ(ch[0].state, 0); EXPECT_EQ(ch[1].state, 1); EXPECT_EQ(ch[2].state, 0);
+    double gasMax = 0; for (const auto& o : log) gasMax = std::max(gasMax, o.gas);
+    EXPECT_EQ(gasMax, 0.0);
 }
 
 // REQ-BS-009: a short glitch of the over-temperature or sensor condition does not lock the chart,

@@ -54,7 +54,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
         // default transitions: Operation (entry: fault = 0), then Idle
         started_ = true;
         out_.fault = FaultNone;
-        nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0;
+        nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; pok_ = false;
         enterIdle();
         return out_;
     }
@@ -65,7 +65,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
         if (in.rst > 0 && rstprev_ <= 0 && nrst_ < p_.nrstmax) {
             nrst_ += 1;
             out_.fault = FaultNone;
-            nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0;
+            nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; pok_ = false;
             enterIdle();
             return out_;
         }
@@ -90,16 +90,23 @@ Outputs BurnerSequence::step(const Inputs& in) {
     if ((s == State::Ignition || s == State::Run || s == State::PostPurge) && in.fanrpm < p_.rpmok) nFan_ += 1; else nFan_ = 0;
     // no flame signal may be present where the gas is closed (Idle, PrePurge, PostPurge, Wait)
     if ((s == State::Idle || s == State::PrePurge || s == State::PostPurge || s == State::Wait) && in.flameok > 0) nFF_ += 1; else nFF_ = 0;
+    // water pressure: out of the stop band for ndeb samples blocks the burner, back inside the start band releases it
+    if (in.pwater < p_.pstopmin || in.pwater > p_.pstopmax) nP_ += 1; else nP_ = 0;
+    if (nP_ >= p_.ndeb) pok_ = false;
+    else if (in.pwater >= p_.pstartmin && in.pwater <= p_.pstartmax) pok_ = true;
+    out_.fault = pok_ ? FaultNone : FaultPressure;        // not latching: goes away with the pressure
     rstprev_ = in.rst;
 
     switch (state_) {
     case State::Idle:
-        if (in.Qreq > 0) { ntry_ = 0; enterPrePurge(); }
+        if (in.Qreq > 0 && pok_) { ntry_ = 0; enterPrePurge(); }
         break;
 
     case State::PrePurge:
         // at the end of the pre-purge the flame signal must be absent and the fan must run
-        if (after(p_.tprepurge) && in.flameok <= 0 && in.fanrpm >= p_.rpmok) {
+        if (!pok_) {
+            enterIdle();                                   // water pressure lost: nothing to purge, gas is closed
+        } else if (after(p_.tprepurge) && in.flameok <= 0 && in.fanrpm >= p_.rpmok) {
             enterIgnition();
         } else if (after(p_.tprepurge) && in.flameok > 0) {
             enterLockout(FaultFalseFlame);
@@ -109,7 +116,9 @@ Outputs BurnerSequence::step(const Inputs& in) {
         break;
 
     case State::Ignition:
-        if (in.flameok > 0 && after(p_.tflame)) {
+        if (!pok_) {
+            enterPostPurge();                              // water pressure lost: close the gas, purge
+        } else if (in.flameok > 0 && after(p_.tflame)) {
             enterRun();
         } else if (in.flameok <= 0 && after(p_.tignsafety) && ntry_ < p_.nmax) {
             enterPrePurge();
@@ -121,8 +130,8 @@ Outputs BurnerSequence::step(const Inputs& in) {
     case State::Run:
         if (in.flameok <= 0) {
             enterLockout(FaultFlameLoss);
-        } else if (in.Qreq <= 0 && after(p_.tminon)) {
-            enterPostPurge();
+        } else if ((in.Qreq <= 0 && after(p_.tminon)) || !pok_) {
+            enterPostPurge();                              // request ends, or the water pressure is lost
         } else {
             // during action
             double q = in.Qreq;
