@@ -1,0 +1,78 @@
+# Hardware interface and failure analysis
+
+This document describes how the control software in this repository would sit on real hardware, which hardware failures it detects today, and which it does not. It is written for the application layer only. Pin assignments, ADC resolutions, bus protocols and certification limits are product specific and are **assumptions** here; they must be taken from the hardware specification and the applicable standards of a real product.
+
+## 1. Layering
+
+```
+ +---------------------------------------------------------------+
+ |  Application software (this repository)                       |
+ |  setpoint, PI controller, burner sequence, protection         |
+ |  works in physical units: degC, W, L/min, 0/1 commands        |
+ +------------------------------+--------------------------------+
+                                |  signal interface (Inputs / Outputs structs)
+ +------------------------------+--------------------------------+
+ |  Hardware abstraction / drivers (not in this repository)      |
+ |  ADC + NTC linearisation, GPIO, PWM/fan driver, tach capture, |
+ |  flame signal conditioning, valve driver, watchdog, buses     |
+ +------------------------------+--------------------------------+
+ |  Hardware: NTCs, flame electrode, gas valve, fan, ignitor,    |
+ |  pump, pressure switch, flow sensor, user interface           |
+ +---------------------------------------------------------------+
+```
+
+The C++ class `boiler::BurnerSequence` has no hardware access. It only sees `Inputs{Qreq, Tflow, Tret, flameok, rst}` and returns `Outputs{Qout, fan, gas, ignitor, fault, stateid}` once per call to `step()` (0.1 s). The driver layer converts raw values into these signals and the outputs into pin levels. This keeps the logic testable on a PC (unit tests, back-to-back with Simulink) and the hardware dependent code small.
+
+## 2. Signals
+
+| Signal in the model | Typical hardware (assumption) | What the driver layer must provide |
+|---|---|---|
+| `Tflow`, `Tret` | NTC in a voltage divider, ADC | Raw value to temperature by table/Steinhart-Hart, filtering, detection of open circuit and short circuit as out-of-range (the model checks `Tsmin` ... `Tsmax`) |
+| `flameok` | Flame ionisation electrode with a rectification circuit, or a flame sensor module | Threshold and debounce of the ionisation current; software must not see the raw current |
+| `gas` | Output to a gas valve driver (usually two valves in series) | Safe default level when the processor resets (valve closed), no dependence on a single pin if the product requires redundancy |
+| `fan` | PWM or on/off to a fan driver | Speed control, tach input capture |
+| `ignitor` | Spark/hot-surface ignitor output | Safe default off |
+| `Qout` | Modulation of the gas valve or fan speed | Mapping of power to actuator (characteristic curve of the burner) |
+| `rst` | Reset button or bus command | Debounce of the button, one level per call |
+
+## 3. Failure analysis (FMEA-lite)
+
+Columns: what fails, what the application sees, what the software does today, and the status. "Tested" means a test in `testseq.m` and/or `cpp/tests` exists. "Open" means not implemented; these are known gaps, not oversights.
+
+| # | Failure | What the application sees | Reaction today | Status |
+|---|---|---|---|---|
+| 1 | Flow NTC open circuit (reads far too cold or out of range) | `Tflow` outside `Tsmin` ... `Tsmax` | Debounce 1 s, lockout with fault 2, gas closed | Tested (REQ-BS-007, back-to-back `sensorrng`) |
+| 2 | Flow NTC short circuit (reads far too hot or out of range) | `Tflow` outside range or above `Tstb` | Lockout with fault 2 or 1 | Tested (REQ-BS-006/007) |
+| 3 | Flow NTC drifts (reads wrong but plausible) | Plausible `Tflow` | Not detected: control uses the wrong value. A second sensor (return NTC, independent limiter) and a plausibility check `Tflow >= Tret` would be needed | Open |
+| 4 | Short glitch on the sensor (EMI, loose contact) | Single sample out of range | Ignored if shorter than the debounce time (1 s) | Tested (C++ unit tests); not yet injected in Simulink |
+| 5 | Overheating (no heat removal, controller error) | `Tflow > Tstb` = 95 °C | Lockout with fault 1 after debounce. Based on the controlled sensor, so a single sensor error can hide it | Tested, limitation documented |
+| 6 | Ignition fails (no gas, ignitor or valve defect) | `flameok` stays 0 after the ignition safety time | 3 attempts with pre-purge, then lockout with fault 3 | Tested (REQ-BS-002) |
+| 7 | Flame lost while running (draught, gas supply, electrode) | `flameok` goes 0 in Run | Lockout with fault 4, gas closed in the same sample | Tested (REQ-BS-003). A real unit would often retry once before lockout (assumption, product decision) |
+| 8 | Flame signal without gas (valve leaking, electrode shorted, sensor fault) | `flameok = 1` in Idle, PrePurge, PostPurge or Wait | No ignition, lockout with fault 5 after the 1 s debounce | Tested (REQ-BS-012, REQ-BS-015) |
+| 9 | Gas valve stuck closed | Looks like an ignition failure (no flame) | Lockout with fault 3 after 3 attempts. The cause cannot be told apart | Covered indirectly; no valve feedback (not usual in a domestic boiler) |
+| 10 | Gas valve stuck open (does not close on command) | Flame stays on after the gas command is off | Detected through the flame signal in PostPurge and Wait (as #8), lockout with fault 5. A valve that leaks without burning is not seen (needs valve proving, usually not present in a domestic boiler) | Partly covered |
+| 11 | Fan does not run or runs too slow | `fanrpm` below `rpmok` | No ignition if it is too slow at the end of the pre-purge, lockout with fault 6 after 1 s of low speed during Ignition, Run and PostPurge | Tested (REQ-BS-013, 014) |
+| 12 | Fan runs when it should not | No signal | Not detected | Open |
+| 13 | Ignitor defect | Looks like an ignition failure (no flame) | Lockout with fault 3 after 3 attempts | Covered indirectly |
+| 14 | Gas pressure too low or gas supply interrupted | Would be a pressure switch input | No input exists in the model (such a switch is not usual in a domestic boiler). Today: flame loss or ignition failure | Not planned |
+| 15 | No water circulation (pump failure, closed valves, blocked) | Flow temperature rises fast, return temperature stays low | `dTmax` = 30 K reduces power to `Qmin`; over-temperature lockout as the last barrier. No pump feedback, no flow switch | Partially covered |
+| 16 | Stuck reset button | `rst` = 1 permanently | Lockout is not released; only a rising edge counts | Tested (REQ-BS-010) |
+| 17 | Repeated resets of a persistent fault | Many reset edges | At most 3 resets since power-up, then permanent lockout until power cycle | Tested (REQ-BS-011); no time window yet |
+| 18 | Processor reset or program hang | Not visible to the application | Needs hardware watchdog and safe output default in the driver layer. Not part of this repository | Out of scope here |
+| 19 | Frost (very low outdoor or water temperature) | `Tflow` low | No frost protection implemented | Open |
+| 20 | Communication loss to the room unit or bus | Not modelled | No bus model in this repository | Out of scope here |
+
+## 4. Where this would go next
+
+In order of value for a gas burner control (my assessment, not a product requirement):
+
+1. Done: fan speed monitoring (fault 6) and the flame check in all states without gas.
+2. Water pressure input (low pressure blocks the burner), STB (hardware limiter) input and plausibility checks of the temperature sensors.
+3. Independent over-temperature input (second sensor or limiter) so that #3 and #5 do not depend on one NTC.
+4. Pump control with pump overrun, circulation check, frost protection, time window for the reset counter.
+
+Valve feedback, valve proving and a gas pressure switch are usually found on larger burners (valve proving systems fall under EN 1643); I do not expect them in a domestic combi boiler and have not modelled them.
+
+## 5. Standards (to be verified for a real product)
+
+Gas burner controls and automatic burner control systems are covered by product standards such as EN 298 (automatic burner control systems) and, for the software of household appliances with safety functions, IEC 60730-1 / IEC 60730-2-5 (software classes, e.g. class B). I have not checked clause numbers or classification for any specific appliance; a real design would take the required safety integrity, fault reaction times and test requirements from the applicable edition of these standards and from the company's own process. This repository does not claim compliance.

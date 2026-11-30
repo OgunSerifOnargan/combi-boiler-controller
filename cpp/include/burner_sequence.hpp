@@ -8,7 +8,7 @@ namespace boiler {
 enum class State : int { Idle = 0, PrePurge = 1, Ignition = 2, Run = 3, PostPurge = 4, Wait = 5, Lockout = 6 };
 
 // Fault codes (same as the Simulink output "fault")
-enum Fault : int { FaultNone = 0, FaultOverTemp = 1, FaultSensor = 2, FaultIgnition = 3, FaultFlameLoss = 4, FaultFalseFlame = 5 };
+enum Fault : int { FaultNone = 0, FaultOverTemp = 1, FaultSensor = 2, FaultIgnition = 3, FaultFlameLoss = 4, FaultFalseFlame = 5, FaultFan = 6 };
 
 struct Params {
     double Ts         = 0.1;     // s, chart sample time
@@ -28,6 +28,7 @@ struct Params {
     int    nrstmax    = 3;       // resets accepted since power-up, then the lockout is permanent
     double Qmin       = 2400.0;  // W, minimum modulated power
     double Qmax       = 24000.0; // W, maximum power
+    double rpmok      = 2400.0;  // rpm, the fan counts as running at or above this speed
 };
 
 struct Inputs {
@@ -36,6 +37,7 @@ struct Inputs {
     double Tret    = 0.0;  // degC, return temperature
     double flameok = 0.0;  // > 0: flame detected
     double rst     = 0.0;  // > 0: reset request
+    double fanrpm  = 0.0;  // rpm, fan speed (the driver layer converts the tach pulses)
 };
 
 struct Outputs {
@@ -77,6 +79,8 @@ private:
     int     ntry_   = 0;      // ignition attempts
     int     nOT_    = 0;      // samples the over-temperature condition has been true in a row
     int     nSR_    = 0;      // samples the sensor range condition has been true in a row
+    int     nFan_   = 0;      // samples the fan was too slow in a row (only where it must run)
+    int     nFF_    = 0;      // samples a flame signal was present with the gas closed in a row
     int     nrst_   = 0;      // resets accepted so far
     double  rstprev_ = 0.0;   // reset input of the previous sample (edge detection)
     bool    started_ = false;

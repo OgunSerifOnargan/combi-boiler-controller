@@ -13,7 +13,7 @@ Everything is built by hand in Simulink and Stateflow and verified by automated 
 | File | Purpose |
 |---|---|
 | `init_params.m` | Single parameter file for all models and tests |
-| `isitici.slx` | Heating circuit: outdoor temperature, setpoint generator (3 modes), controller, burner sequence chart, burner, thermal plant (two nodes), temperature sensor, house model |
+| `isitici.slx` | Heating circuit: outdoor temperature, setpoint generator (3 modes), controller, burner sequence chart, flame model (`Flame` subsystem), burner, thermal plant (two nodes), temperature sensor, house model |
 | `Controller.slx` | Heating controller (model reference) |
 | `dhwplant.slx` | Domestic hot water: flow-through plant and controller |
 | `test_ch_basic.m` | MIL test, heating, REQ-CH-001 ... 004 |
@@ -23,12 +23,13 @@ Everything is built by hand in Simulink and Stateflow and verified by automated 
 | `test_room.m` | MIL test, room temperature control over 24 h, REQ-RM-001 ... 003 |
 | `testdhw.m` | MIL test, domestic hot water, REQ-DHW-001 ... 007 |
 | `testburner.m` | MIL test, burner gas interface, REQ-BR-001 ... 002 |
-| `testseq.m` | MIL test, burner sequence and protection with fault injection, REQ-BS-001 ... 008, 010, 011 |
-| `export_ref.m` | Logs the chart inputs and outputs of the Simulink model in 6 scenarios to `cpp/refdata/` |
-| `cpp/` | C++17 implementation of the burner sequence and the burner gas calculation, unit tests and back-to-back test (GoogleTest, CMake) |
+| `testseq.m` | MIL test, burner sequence and protection with fault injection, REQ-BS-001 ... 008, 010 ... 015 |
+| `export_ref.m` | Logs the chart inputs and outputs of the Simulink model in 12 scenarios to `cpp/refdata/` |
+| `cpp/` | C++17 implementation of the burner sequence and the burner gas calculation, unit tests and back-to-back test (GoogleTest, CMake). `cpp/include/hal.hpp` and `cpp/sim/sim_hal.hpp`: hardware abstraction interface and fake hardware for tests |
 | `.github/workflows/ci.yml` | Continuous integration: build and test, once as release and once with AddressSanitizer and UBSan |
 | `requirements/REQUIREMENTS.md` | Requirements with IDs |
 | `docs/` | Diagram images of the models |
+| `docs/hardware_interface.md` | Hardware interface, signal conditioning, failure analysis (FMEA-lite): what is detected, what is not |
 
 ## How to run
 
@@ -94,21 +95,25 @@ The picture is the design diagram of the chart (drawn from the implemented state
 | State | Behaviour |
 |---|---|
 | Idle | everything off, waits for `Qreq > 0` |
-| PrePurge | fan on for `tprepurge` = 5 s |
+| PrePurge | fan on for `tprepurge` = 5 s. At the end the flame signal must be absent (otherwise fault 5) and the fan must run at `rpmok` or faster (otherwise fault 6), then ignition |
 | Ignition | gas and ignitor on, flame proving `tflame` = 1 s, at most `nmax` = 3 attempts, each `tignsafety` = 3 s |
 | Run | the only state with gas. `Qout = Qreq`, derated above `Tlimit` = 90 °C, reduced to `Qmin` if flow minus return exceeds `dTmax` = 30 K. Runs at least `tminon` = 30 s |
 | PostPurge | gas off, fan on for `tpostpurge` = 10 s |
 | Wait | anti-cycling hold of `tminoff` = 60 s |
 | Lockout | all outputs off until a valid reset (see below). Outside the `Operation` superstate |
 
-Faults: 1 over-temperature (`Tflow > Tstb` = 95 °C), 2 sensor out of range (`Tsmin` = -20 ... `Tsmax` = 130 °C), 3 ignition failure (three failed attempts), 4 flame lost during Run. The over-temperature and sensor transitions start at the border of the superstate `Operation`, so they act from every state of it ("any state").
+Faults: 1 over-temperature (`Tflow > Tstb` = 95 °C), 2 sensor out of range (`Tsmin` = -20 ... `Tsmax` = 130 °C), 3 ignition failure (three failed attempts), 4 flame lost during Run, 5 false flame (flame signal although the gas valve is closed), 6 fan fault (fan speed below `rpmok` = 2400 rpm). The over-temperature, sensor, fan and false flame transitions start at the border of the superstate `Operation`, so they act from every state of it ("any state").
 
 Fault management:
 
 - **Debounce:** the over-temperature and sensor conditions have to persist for `tdeb` = 1 s (`ndeb` = 10 samples, counters `nOT`, `nSR` in the `during` action of `Operation`) before the chart locks out. A shorter glitch is ignored and a gap restarts the counter.
+- **False flame:** a flame signal where the gas valve is closed (leaking valve, wrong sensor signal) leads to Lockout with fault 5. It is checked in Idle, PrePurge, PostPurge and Wait with the same debounce (`nFF`); at the end of the pre-purge the chart also checks it before it opens the gas. The flame signal of the previous burn disappears within one sample after the valve closes, so the debounce does not trip in PostPurge.
+- **Fan monitoring:** the fan speed `fanrpm` (the driver layer turns the tach pulses into rpm) must be at least `rpmok` = 80 % of `rpmnom` at the end of the pre-purge, otherwise the gas is not opened (fault 6). While the gas is open or in the post-purge (Ignition, Run, PostPurge) a speed below `rpmok` for `tdeb` = 1 s (`nFan`) locks the chart with fault 6. PrePurge is not monitored continuously, because the fan is still accelerating there.
 - **Reset:** the reset acts on a rising edge only (`rst > 0 && rstprev <= 0`), so a reset input that is stuck at 1 does not release the lockout. At most `nrstmax` = 3 resets are accepted since power-up (counter `nrst`, not reset by the chart); after that the lockout is permanent.
 
-The flame signal and the reset are test inputs and are used for fault injection: `flameok` is a Step block (`tflamefail`), `rst` is a Pulse Generator (first pulse at `trst`, period `rstperiod`, width `rstpw` percent; by default one pulse that stays at 1).
+Fan model: the fan speed follows the fan command of the chart (`fan` = 1 gives `rpmnom` = 3000 rpm) with a first order lag (`tauf` = 1 s, assumption). The Step block `fanhealth` goes to 0 at `tfanfail` (fan blocked or driver failure) and the speed falls to 0. The speed is an input of the chart (`fanrpm`). All values are assumptions of typical orders of magnitude.
+
+Flame model (`Flame` subsystem in `isitici.slx`): the flame signal that the chart sees is `flameok = (gas of the previous sample AND flame enable) OR false flame`. The gas output of the chart is only a command; the flame appears one sample after the valve command (the delay also avoids an algebraic loop), so the chart has to prove the flame like a real controller. Fault injection: the Step block `flameenable` goes to 0 at `tflamefail` (the flame never lights or goes out), the Step block `falseflame` goes to 1 at `tfalseflame` (flame signal although the gas valve is closed). The reset `rst` is a Pulse Generator (first pulse at `trst`, period `rstperiod`, width `rstpw` percent; by default one pulse that stays at 1).
 
 ### Setpoint modes (`hcmode`)
 
@@ -142,8 +147,8 @@ The burner sequence chart and the burner gas calculation are re-implemented by h
 
 How it is checked:
 
-1. **Unit tests** (`cpp/tests/test_burner_sequence.cpp`): the scenarios of `testseq.m` and `testburner.m` (REQ-BS-001 ... 008, REQ-BR-001 ... 002), plus the debounce (REQ-BS-009), the edge-triggered reset and the reset limit (REQ-BS-010, 011) and the power limits in state Run (upper and lower limit, derating above `Tlimit`, reduction at a large flow-return difference).
-2. **Back-to-back test** (`cpp/tests/test_back_to_back.cpp`): `export_ref.m` runs the Simulink model in 8 scenarios (normal start, ignition failure, flame loss with reset, fast cycling, over-temperature, sensor range, stuck reset input, reset limit) and logs the inputs and outputs of the chart at every sample. The C++ chart gets the same inputs and must produce the same outputs (state, fault, fan, gas, ignitor, power) in every sample. All 8 scenarios match over more than 25000 samples.
+1. **Unit tests** (`cpp/tests/test_burner_sequence.cpp`): the scenarios of `testseq.m` and `testburner.m` (REQ-BS-001 ... 015, REQ-BR-001 ... 002), plus the debounce (REQ-BS-009), the edge-triggered reset and the reset limit (REQ-BS-010, 011), the false flame (REQ-BS-012, REQ-BS-015), the fan monitoring (REQ-BS-013, 014) and the power limits in state Run (upper and lower limit, derating above `Tlimit`, reduction at a large flow-return difference).
+2. **Back-to-back test** (`cpp/tests/test_back_to_back.cpp`): `export_ref.m` runs the Simulink model in 12 scenarios (normal start, ignition failure, flame loss with reset, fast cycling, over-temperature, sensor range, stuck reset input, reset limit, false flame, fan stopped at the start, fan stopped in Run, flame in Idle) and logs the inputs and outputs of the chart at every sample. The C++ chart gets the same inputs and must produce the same outputs (state, fault, fan, gas, ignitor, power) in every sample. All 12 scenarios match over more than 25000 samples.
 3. **CI** (`.github/workflows/ci.yml`): on every push, build and run all tests, once as a normal build and once with AddressSanitizer and UndefinedBehaviorSanitizer.
 
 If the chart is changed, run `export_ref.m` again, adapt the C++ code and run the tests. The back-to-back test shows immediately where the two implementations differ.
@@ -151,7 +156,7 @@ If the chart is changed, run `export_ref.m` again, adapt the C++ code and run th
 Scope and limits of the C++ part:
 
 - Only the burner sequence and the burner gas calculation are ported. The PI controller, the setpoint generator and the plant are not (the plant stays a simulation model).
-- The code is checked on a PC (Linux and macOS), not on a microcontroller. There is no hardware layer: the inputs and outputs of `step()` are plain numbers, a driver layer for ADC, valves, fan and flame sensing is not part of this project.
+- The code is checked on a PC (Linux and macOS), not on a microcontroller. The inputs and outputs of `step()` are plain numbers. `cpp/include/hal.hpp` defines the hardware abstraction interface (ADC, pins, PWM, tach, time) and `cpp/sim/sim_hal.hpp` a fake implementation for tests; the application is not connected to it yet and there is no driver layer for a real microcontroller. See `docs/hardware_interface.md`.
 - The reference data comes from this model; it proves that the C++ code behaves like the chart, not that the chart is right. That is the job of the requirement tests above.
 
 ## Test results (current, all PASS)
@@ -179,6 +184,10 @@ Scope and limits of the C++ part:
 | Reset | lockout left in the same sample as the reset (330 s) |
 | Reset input stuck at 1 | lockout is not released (rising edge needed) |
 | Reset limit (ignition failure every time, reset pulse every 20 s) | 3 resets accepted, then permanent lockout |
+| False flame signal before ignition | gas valve never opens, lockout with fault 5 at the end of the pre-purge |
+| Fan stopped (speed stays 0) | no ignition, states Idle > PrePurge > Lockout, fault 6, gas never opened |
+| Fan stops at 100 s while burning | lockout after 1.30 s (about 0.3 s for the speed to fall below `rpmok` plus the 1 s debounce), fault 6, no gas |
+| Flame signal in Idle (gas closed) at 50 s | lockout after 1.00 s, fault 5, no gas |
 | Fault debounce (C++ unit tests) | a 0.5 s over-temperature or sensor glitch is ignored, a 1 s fault locks after 1 s |
 
 ## Known limitations
@@ -190,6 +199,7 @@ Scope and limits of the C++ part:
 - **Debounce is not tested in Simulink with a glitch:** the Simulink tests only check the 1 s delay of a lasting fault; the ignoring of short glitches is covered by the C++ unit tests (there is no glitch injection in the model yet).
 - **Reset counter without a time window:** the `nrstmax` = 3 resets are counted since power-up. A real device would also reset the counter after a period without faults.
 - **Flame signal and reset are test inputs:** there is no flame sensor model. Faults are injected by Step blocks.
+- **Simplified flame model:** the flame appears one sample (0.1 s) after the gas command and goes out one sample after the gas is closed, the flame sensor is ideal. No valve opening and closing time and no ignition delay. No valve feedback, valve proving (leak test) or gas pressure switch: these are usually found on larger burners and are not expected in a domestic combi boiler (see `docs/hardware_interface.md`), so a missing flame is the only evidence that the valve or the ignitor failed. The fan model is simple (first order, stuck fan only, no tach quantisation).
 - **Not implemented:** pump overrun (`tpumpoverrun` exists in `init_params.m` but is not used), frost protection, user shift on the heating curve, mode manager, rate limiter on the power request.
 - **C++ port covers the burner sequence and the burner gas calculation only;** the PI controller is not ported yet.
 - **Stateflow trial:** the chart was built with a trial licence; the picture in `docs/burner_sequence.png` is the design diagram of the chart.

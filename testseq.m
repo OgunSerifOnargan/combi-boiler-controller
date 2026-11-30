@@ -1,10 +1,11 @@
 % testseq.m
-% MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-008
-% Faults are injected through the flame model (tflamefail: no flame, tfalseflame: false flame) and the reset pulses (trst, rstperiod, rstpw)
+% MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-015
+% Faults are injected through the flame model (tflamefail: no flame, tfalseflame: false flame), the fan model (tfanfail: fan stops)
+% and the reset pulses (trst, rstperiod, rstpw)
 % and through temporary changes of Tstb, Tsmax, Hoffch, Honch, tminon and the reset pulse parameters.
 % init_params is run before every scenario, so every scenario starts from the defaults.
 % State numbers (Stlog): 0 Idle, 1 PrePurge, 2 Ignition, 3 Run, 4 PostPurge, 5 Wait, 6 Lockout.
-% Fault numbers (Fltlog): 0 none, 1 over-temperature, 2 sensor fault, 3 ignition failure, 4 flame loss, 5 false flame.
+% Fault numbers (Fltlog): 0 none, 1 over-temperature, 2 sensor fault, 3 ignition failure, 4 flame loss, 5 false flame, 6 fan fault.
 
 TOL = 0.25;     % s, timing tolerance (two chart samples)
 
@@ -134,6 +135,41 @@ gas = max(squeeze(out.Qgaslog.Data));
 ok = isequal(sc.', [0 1 6]) && fl(end) == 5 && gas <= 1;
 report('REQ-BS-012', ok, sprintf('false flame: states %s, fault = %d (expected 5), gas = %.0f W (never opened)', ...
     mat2str(sc.'), fl(end), gas));
+
+%% scenario 12: fan does not run, checked at the end of the pre-purge (REQ-BS-013)
+init_params; tset = 60; tsetinit = 60; tsetfinal = 60;
+tfanfail = 0;                    % fan speed stays at 0 although the fan is commanded on
+out = sim('isitici','StopTime','30');
+[tc, sc] = changes(out.Stlog);
+fl = squeeze(out.Fltlog.Data);
+gas = max(squeeze(out.Qgaslog.Data));
+ok = isequal(sc.', [0 1 6]) && fl(end) == 6 && gas <= 1;
+report('REQ-BS-013', ok, sprintf('fan stopped: states %s, fault = %d (expected 6), gas = %.0f W (never opened)', ...
+    mat2str(sc.'), fl(end), gas));
+
+%% scenario 13: fan stops while the burner is running (REQ-BS-014)
+init_params; tset = 60; tsetinit = 60; tsetfinal = 60;
+tfanfail = 100;                  % fan stops at 100 s, the burner is in Run
+out = sim('isitici','StopTime','130');
+t_lock = first_time(out.Stlog, 6);
+fl = squeeze(out.Fltlog.Data);
+tg = out.Qgaslog.Time; qg = squeeze(out.Qgaslog.Data);
+gas_after = max([0; qg(tg >= t_lock + 0.5)]);
+ok = ~isnan(t_lock) && (t_lock - tfanfail) <= 2 && fl(end) == 6 && gas_after <= 1;
+report('REQ-BS-014', ok, sprintf('fan stops at %d s, lockout after %.2f s (max 2 s, debounce 1 s), fault = %d (expected 6), gas after lockout = %.0f W', ...
+    tfanfail, t_lock - tfanfail, fl(end), gas_after));
+
+%% scenario 14: flame signal while the burner is idle and the gas is closed (REQ-BS-015)
+init_params; tset = 20; tsetinit = 20; tsetfinal = 20;   % no heat demand: the burner stays in Idle
+tfalseflame = 50;                % flame signal appears at 50 s
+out = sim('isitici','StopTime','100');
+[tc, sc] = changes(out.Stlog);
+t_lock = first_time(out.Stlog, 6);
+fl = squeeze(out.Fltlog.Data);
+gas = max(squeeze(out.Qgaslog.Data));
+ok = isequal(sc.', [0 6]) && (t_lock - tfalseflame) <= 2 && fl(end) == 5 && gas <= 1;
+report('REQ-BS-015', ok, sprintf('false flame in Idle at %d s: states %s, lockout after %.2f s (max 2 s), fault = %d (expected 5), gas = %.0f W', ...
+    tfalseflame, mat2str(sc.'), t_lock - tfalseflame, fl(end), gas));
 fprintf('\n');
 
 function [tc, sc] = changes(ts)

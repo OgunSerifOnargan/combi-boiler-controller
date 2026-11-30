@@ -18,8 +18,9 @@ set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 enable_testing()
-add_executable(boiler_tests tests/test_burner_sequence.cpp tests/test_back_to_back.cpp)
+add_executable(boiler_tests tests/test_burner_sequence.cpp tests/test_back_to_back.cpp tests/test_hal.cpp)
 target_link_libraries(boiler_tests PRIVATE boiler GTest::gtest_main)
+target_include_directories(boiler_tests PRIVATE sim)   # fake hardware (SimHal), tests only
 target_compile_options(boiler_tests PRIVATE -Wall -Wextra -Wpedantic)
 target_compile_definitions(boiler_tests PRIVATE REFDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/refdata")
 

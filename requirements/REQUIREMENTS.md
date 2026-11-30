@@ -67,7 +67,11 @@ Gas power Qgas = Qreq / etanom (etanom = 0.975), limited to Qgasmax = 24.6 kW. H
 
 ## Burner sequence and protection (BS)
 
-Stateflow chart `BurnerSequence`, sample time 0.1 s. Parameters: prepurge 5 s, flame proving 1 s, ignition safety time 3 s, at most 3 ignition attempts, postpurge 10 s, minimum off time 60 s, minimum on time 30 s, over-temperature limit Tstb = 95 °C, valid sensor range -20 ... 130 °C, fault debounce time 1 s (10 samples), at most 3 resets (`nrstmax`). Faults are injected by the flame signal (`tflamefail`), the reset pulses (`trst`, `rstperiod`, `rstpw`) and by changing parameters for the scenario. Timing tolerance: 0.25 s (two samples).
+Stateflow chart `BurnerSequence`, sample time 0.1 s. Parameters: prepurge 5 s, flame proving 1 s, ignition safety time 3 s, at most 3 ignition attempts, postpurge 10 s, minimum off time 60 s, minimum on time 30 s, over-temperature limit Tstb = 95 °C, valid sensor range -20 ... 130 °C, fault debounce time 1 s (10 samples), at most 3 resets (`nrstmax`), the fan counts as running at 2400 rpm or more (`rpmok`, 80 % of the nominal 3000 rpm). Faults are injected by the flame signal (`tflamefail`, `tfalseflame`), the fan (`tfanfail`), the reset pulses (`trst`, `rstperiod`, `rstpw`) and by changing parameters for the scenario. Timing tolerance: 0.25 s (two samples).
+
+The flame signal is simulated by a flame model: `flameok = (gas of the previous sample AND flame enable) OR false flame`. Faults are injected with `tflamefail` (the flame never lights or goes out) and `tfalseflame` (flame signal although the gas valve is closed).
+
+The fan speed follows the fan command with a first order lag (3000 rpm, time constant 1 s, assumptions). The fault `tfanfail` sets the target speed to 0 from that time on. The speed is an input of the chart (`fanrpm`).
 
 | ID | Requirement | Test |
 |---|---|---|
@@ -82,7 +86,11 @@ Stateflow chart `BurnerSequence`, sample time 0.1 s. Parameters: prepurge 5 s, f
 | REQ-BS-009 | A fault condition of over-temperature or sensor range that lasts less than the debounce time (1 s) does not lock the chart; a lasting one locks after the debounce time. | `cpp/tests/test_burner_sequence.cpp` (short glitch), testseq.m REQ-BS-006/007 (delay of a lasting fault) |
 | REQ-BS-010 | A reset input that is already 1 when the lockout starts (stuck button) does not release the lockout; only a rising edge does. | testseq.m, `cpp/tests/test_burner_sequence.cpp` |
 | REQ-BS-011 | At most 3 resets are accepted since power-up (`nrstmax`); after that the lockout is permanent. Scenario: ignition failure every time, reset pulse every 20 s. | testseq.m, `cpp/tests/test_burner_sequence.cpp` |
+| REQ-BS-012 | False flame: if the flame signal is present at the end of the pre-purge (gas valve closed), the gas valve is not opened and the chart goes to Lockout with fault 5. Scenario: flame signal from the start. | testseq.m, `cpp/tests/test_burner_sequence.cpp` |
+| REQ-BS-013 | Fan check before ignition: if the fan speed is below `rpmok` at the end of the pre-purge, the gas valve is not opened and the chart goes to Lockout with fault 6. Scenario: fan stopped from the start. | testseq.m, `cpp/tests/test_burner_sequence.cpp`, back-to-back `fanstop` |
+| REQ-BS-014 | Fan monitoring during the burn: if the fan speed is below `rpmok` for the debounce time (1 s) in Ignition, Run or PostPurge, the chart goes to Lockout with fault 6 and the gas is closed (within 2 s of the fan stopping). A shorter dip is ignored. | testseq.m, `cpp/tests/test_burner_sequence.cpp` (incl. the short dip), back-to-back `fanrun` |
+| REQ-BS-015 | A flame signal with the gas closed in Idle, PrePurge, PostPurge or Wait for the debounce time leads to Lockout with fault 5 (within 2 s). Scenario: no heat demand, flame signal from 50 s. | testseq.m, `cpp/tests/test_burner_sequence.cpp`, back-to-back `flameidle` |
 
 ## Not covered yet
 
-Pump overrun, frost protection, reset counter with a time window, independent safety sensor, flame sensor model, false flame detection, glitch injection in the Simulink model. See the "Known limitations" section in the README.
+Pump overrun, frost protection, reset counter with a time window, independent safety sensor, water pressure input, glitch injection in the Simulink model. Valve feedback, valve proving and a gas pressure switch are not planned for a domestic combi boiler (see `docs/hardware_interface.md`). See the "Known limitations" section in the README.

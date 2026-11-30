@@ -1,5 +1,5 @@
 // Unit tests of the C++ burner sequence. The scenarios mirror testseq.m / testburner.m
-// (REQ-BS-001 ... 008, REQ-BR-001 ... 002).
+// (REQ-BS-001 ... 015, REQ-BR-001 ... 002).
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -17,19 +17,24 @@ struct Change { double t; int state; };
 // Runs the chart for T seconds. `inputs(t)` returns the inputs at time t, where `flameok` is the
 // flame enable (1 = the flame can burn, 0 = injected flame failure). Like in the Simulink model
 // the flame signal is: (gas of the previous sample AND flame enable) OR false flame (from
-// falseFlameFrom on).
+// falseFlameFrom on). The fan speed follows the fan command with a first order lag (3000 rpm,
+// time constant 1 s) and stays at 0 from fanFailFrom on (fan stopped).
 template <class F>
 std::vector<Change> run(BurnerSequence& seq, const Params& p, double T, F inputs,
-                        std::vector<Outputs>* log = nullptr, double falseFlameFrom = 1e9) {
+                        std::vector<Outputs>* log = nullptr, double falseFlameFrom = 1e9,
+                        double fanFailFrom = 1e9) {
     std::vector<Change> ch;
     const long n = static_cast<long>(T / p.Ts + 0.5);
-    double gasPrev = 0.0;
+    double gasPrev = 0.0, rpm = 0.0;
     for (long k = 0; k <= n; ++k) {
         const double t = k * p.Ts;
         Inputs in = inputs(t);
         in.flameok = (((in.flameok > 0) && (gasPrev > 0)) || (t >= falseFlameFrom)) ? 1.0 : 0.0;
+        in.fanrpm = rpm;
         const Outputs o = seq.step(in);
         gasPrev = o.gas;
+        const double target = (o.fan > 0 && t < fanFailFrom) ? 3000.0 : 0.0;
+        rpm += (target - rpm) * (1.0 - std::exp(-p.Ts / 1.0));
         if (log) log->push_back(o);
         if (ch.empty() || ch.back().state != o.stateid) ch.push_back({t, o.stateid});
     }
@@ -37,7 +42,7 @@ std::vector<Change> run(BurnerSequence& seq, const Params& p, double T, F inputs
 }
 
 Inputs heat(double Qreq = 5000, double Tflow = 40) {
-    Inputs in; in.Qreq = Qreq; in.Tflow = Tflow; in.Tret = Tflow - 10; in.flameok = 1; return in;
+    Inputs in; in.Qreq = Qreq; in.Tflow = Tflow; in.Tret = Tflow - 10; in.flameok = 1; in.fanrpm = 3000; return in;
 }
 
 }  // namespace
@@ -110,7 +115,7 @@ TEST(BurnerSequence, FalseFlameBlocksIgnition) {
         auto ch = run(seq, p, 20, [](double) { return heat(); }, &log, 0.0);   // flame signal from the start
         ASSERT_EQ(ch.size(), 3u);
         EXPECT_EQ(ch[0].state, 0); EXPECT_EQ(ch[1].state, 1); EXPECT_EQ(ch[2].state, 6);
-        EXPECT_NEAR(ch[2].t - ch[1].t, p.tprepurge, 0.25);                     // decided at the end of the pre-purge
+        EXPECT_LT(ch[2].t, p.tprepurge);                                       // caught by the continuous check (debounce time), before the end of the pre-purge
         EXPECT_EQ(log.back().fault, FaultFalseFlame);
         double gasMax = 0; for (const auto& o : log) gasMax = std::max(gasMax, o.gas);
         EXPECT_EQ(gasMax, 0.0);                                                // the gas valve never opened
@@ -129,6 +134,60 @@ TEST(BurnerSequence, FalseFlameBlocksIgnition) {
         EXPECT_EQ(log.back().stateid, 3);
         EXPECT_EQ(log.back().fault, FaultNone);
     }
+}
+
+// REQ-BS-013: the fan must run at the end of the pre-purge, otherwise the gas valve is not opened
+TEST(BurnerSequence, FanNotRunningBlocksIgnition) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    auto ch = run(seq, p, 20, [](double) { return heat(); }, &log, 1e9, 0.0);   // the fan never turns
+    ASSERT_EQ(ch.size(), 3u);
+    EXPECT_EQ(ch[0].state, 0); EXPECT_EQ(ch[1].state, 1); EXPECT_EQ(ch[2].state, 6);
+    EXPECT_NEAR(ch[2].t - ch[1].t, p.tprepurge, 0.25);
+    EXPECT_EQ(log.back().fault, FaultFan);
+    double gasMax = 0; for (const auto& o : log) gasMax = std::max(gasMax, o.gas);
+    EXPECT_EQ(gasMax, 0.0);
+}
+
+// REQ-BS-014: the fan stops while the burner runs: lockout after the debounce time
+TEST(BurnerSequence, FanStopsInRun) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    auto ch = run(seq, p, 130, [](double) { return heat(); }, &log, 1e9, 100.0);
+    EXPECT_EQ(ch.back().state, 6);
+    EXPECT_EQ(log.back().fault, FaultFan);
+    EXPECT_GE(ch.back().t - 100.0, p.ndeb * p.Ts);        // not faster than the debounce time
+    EXPECT_LE(ch.back().t - 100.0, 2.0);
+    EXPECT_EQ(log.back().gas, 0);
+}
+
+TEST(BurnerSequence, FanDipShorterThanDebounceIsIgnored) {
+    Params p; BurnerSequence seq(p);
+    run(seq, p, 20, [](double) { return heat(); });       // the chart is in Run now
+    ASSERT_EQ(seq.state(), State::Run);
+    Inputs in = heat();
+    in.fanrpm = 0;
+    for (int i = 0; i < p.ndeb - 1; ++i) seq.step(in);     // 0.9 s too slow
+    in.fanrpm = 3000;
+    for (int i = 0; i < 20; ++i) seq.step(in);
+    EXPECT_EQ(seq.state(), State::Run);
+    EXPECT_EQ(seq.outputs().fault, FaultNone);
+    in.fanrpm = 0;
+    for (int i = 0; i < p.ndeb + 1; ++i) seq.step(in);     // 1 s and more: lockout
+    EXPECT_EQ(seq.state(), State::Lockout);
+    EXPECT_EQ(seq.outputs().fault, FaultFan);
+}
+
+// REQ-BS-015: a flame signal with the gas closed (here in Idle) leads to lockout after the debounce time
+TEST(BurnerSequence, FlameWithoutGasInIdleLocks) {
+    Params p; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    auto ch = run(seq, p, 100, [](double) { return heat(0); }, &log, 50.0);   // no heat demand, flame signal from 50 s
+    ASSERT_EQ(ch.size(), 2u);
+    EXPECT_EQ(ch[0].state, 0); EXPECT_EQ(ch[1].state, 6);
+    EXPECT_NEAR(ch[1].t - 50.0, p.ndeb * p.Ts, 0.25);
+    EXPECT_EQ(log.back().fault, FaultFalseFlame);
+    EXPECT_EQ(log.back().gas, 0);
 }
 
 // REQ-BS-009: a short glitch of the over-temperature or sensor condition does not lock the chart,

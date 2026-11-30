@@ -3,8 +3,8 @@
 % For every scenario the inputs and outputs of the chart are logged at the chart sample
 % time and written to cpp/refdata/ref_<scenario>.csv (one row per sample), together with
 % the parameters used (cpp/refdata/ref_<scenario>_params.csv).
-% Temporary To Workspace blocks are added to the model and removed again. Do not save the
-% model while they exist (the script removes them itself at the end).
+% Temporary To Workspace blocks are added to the model and removed again at the end of the script
+% (also if it stops with an error, once the variable 'cleanup' is cleared).
 
 mdl  = 'isitici';
 blk  = [mdl '/BurnerSequence'];
@@ -52,7 +52,7 @@ cleanup = onCleanup(@() local_cleanup(mdl, tmpLines, tmpBlocks));
 
 % parameters written next to every scenario
 pnames = {'Tsch','tprepurge','tflame','tignsafety','nmax','tpostpurge','tminoff','tminon', ...
-          'Tstb','Tlimit','dTmax','Tsmin','Tsmax','ndeb','nrstmax','Qmin','Qmax'};
+          'Tstb','Tlimit','dTmax','Tsmin','Tsmax','ndeb','nrstmax','Qmin','Qmax','rpmok'};
 
 % scenarios: name, setup code, stop time
 sc = {
@@ -65,6 +65,9 @@ sc = {
   'resetheld',  'tset=60; tsetinit=60; tsetfinal=60; tflamefail=300; trst=0;',               400
   'resetcount', 'tset=60; tsetinit=60; tsetfinal=60; tflamefail=0; trst=30; rstperiod=20; rstpw=10;', 300
   'falseflame', 'tset=60; tsetinit=60; tsetfinal=60; tfalseflame=0;',                              40
+  'fanstop',    'tset=60; tsetinit=60; tsetfinal=60; tfanfail=0;',                                 40
+  'fanrun',     'tset=60; tsetinit=60; tsetfinal=60; tfanfail=100;',                              130
+  'flameidle',  'tset=20; tsetinit=20; tsetfinal=20; tfalseflame=50;',                            100
 };
 
 for s = 1:size(sc, 1)
@@ -95,6 +98,7 @@ for s = 1:size(sc, 1)
     fprintf('%-10s %6d samples written\n', sc{s,1}, n);
 end
 init_params;
+clear cleanup      % removes the temporary logging blocks from the model now
 
 function local_cleanup(mdl, lines, blocks)
 for k = 1:numel(lines)

@@ -39,6 +39,13 @@ tfalseflame  = 1e9;   % s, time a flame signal appears although the gas valve is
 rstperiod    = 1e9;   % s, period of the reset pulses (1e9 = a single level that stays at 1)
 rstpw        = 10;    % %, width of a reset pulse in percent of rstperiod
 
+%% ===== fan (Fan subsystem in isitici.slx) =====
+% premix burner fan with its own driver electronics and tach output. All values are assumptions (typical orders of magnitude).
+rpmnom       = 3000;  % rpm, fan speed when the fan command is on (pre-purge, ignition, run, post-purge)
+tauf         = 1.0;   % s, time constant of the fan speed (first order)
+tfanfail     = 1e9;   % s, time the fan stops (blocked or driver failure), 1e9 = never happens
+rpmok        = 0.8*rpmnom;  % rpm, the fan counts as running at or above this speed (80 % of nominal), used by the BurnerSequence chart
+
 %% ===== heating circuit (isitici.slx, Controller.slx) =====
 % plant v2: two-node model (boiler heat exchanger Tf, radiator circuit Tr)
 Chx        = 10000;  % J/K, thermal capacity of the boiler heat exchanger (water + metal), assumption
