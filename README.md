@@ -23,8 +23,8 @@ Everything is built by hand in Simulink and Stateflow and verified by automated 
 | `test_room.m` | MIL test, room temperature control over 24 h, REQ-RM-001 ... 003 |
 | `testdhw.m` | MIL test, domestic hot water, REQ-DHW-001 ... 007 |
 | `testburner.m` | MIL test, burner gas interface, REQ-BR-001 ... 002 |
-| `testseq.m` | MIL test, burner sequence and protection with fault injection, REQ-BS-001 ... 008, 010 ... 015 |
-| `export_ref.m` | Logs the chart inputs and outputs of the Simulink model in 12 scenarios to `cpp/refdata/` |
+| `testseq.m` | MIL test, burner sequence and protection with fault injection, REQ-BS-001 ... 008, 010 ... 018 |
+| `export_ref.m` | Logs the chart inputs and outputs of the Simulink model in 15 scenarios to `cpp/refdata/` |
 | `cpp/` | C++17 implementation of the burner sequence and the burner gas calculation, unit tests and back-to-back test (GoogleTest, CMake). `cpp/include/hal.hpp` and `cpp/sim/sim_hal.hpp`: hardware abstraction interface and fake hardware for tests |
 | `.github/workflows/ci.yml` | Continuous integration: build and test, once as release and once with AddressSanitizer and UBSan |
 | `requirements/REQUIREMENTS.md` | Requirements with IDs |
@@ -94,24 +94,27 @@ The picture is the design diagram of the chart (drawn from the implemented state
 
 | State | Behaviour |
 |---|---|
-| Idle | everything off, waits for `Qreq > 0` |
-| PrePurge | fan on for `tprepurge` = 5 s. At the end the flame signal must be absent (otherwise fault 5) and the fan must run at `rpmok` or faster (otherwise fault 6), then ignition |
-| Ignition | gas and ignitor on, flame proving `tflame` = 1 s, at most `nmax` = 3 attempts, each `tignsafety` = 3 s |
-| Run | the only state with gas. `Qout = Qreq`, derated above `Tlimit` = 90 °C, reduced to `Qmin` if flow minus return exceeds `dTmax` = 30 K. Runs at least `tminon` = 30 s |
+| Idle | everything off, waits for `Qreq > 0` and a water pressure inside the allowed band |
+| PrePurge | fan on for `tprepurge` = 5 s. At the end the flame signal must be absent (otherwise fault 5) and the fan must run at `rpmok` or faster (otherwise fault 6), then ignition. If the water pressure is lost the chart goes back to Idle |
+| Ignition | gas and ignitor on, flame proving `tflame` = 1 s, at most `nmax` = 3 attempts, each `tignsafety` = 3 s. If the water pressure is lost the gas is closed (PostPurge) |
+| Run | the only state with gas. `Qout = Qreq`, derated above `Tlimit` = 90 °C, reduced to `Qmin` if flow minus return exceeds `dTmax` = 30 K. Runs at least `tminon` = 30 s, except when the water pressure is lost: then it ends at once (PostPurge) |
 | PostPurge | gas off, fan on for `tpostpurge` = 10 s |
 | Wait | anti-cycling hold of `tminoff` = 60 s |
 | Lockout | all outputs off until a valid reset (see below). Outside the `Operation` superstate |
 
-Faults: 1 over-temperature (`Tflow > Tstb` = 95 °C), 2 sensor out of range (`Tsmin` = -20 ... `Tsmax` = 130 °C), 3 ignition failure (three failed attempts), 4 flame lost during Run, 5 false flame (flame signal although the gas valve is closed), 6 fan fault (fan speed below `rpmok` = 2400 rpm). The over-temperature, sensor, fan and false flame transitions start at the border of the superstate `Operation`, so they act from every state of it ("any state").
+Faults: 1 over-temperature (`Tflow > Tstb` = 95 °C), 2 sensor out of range (`Tsmin` = -20 ... `Tsmax` = 130 °C), 3 ignition failure (three failed attempts), 4 flame lost during Run, 5 false flame (flame signal although the gas valve is closed), 6 fan fault (fan speed below `rpmok` = 2400 rpm), 7 water pressure outside the allowed band (not latching). The over-temperature, sensor, fan and false flame transitions start at the border of the superstate `Operation`, so they act from every state of it ("any state").
 
 Fault management:
 
 - **Debounce:** the over-temperature and sensor conditions have to persist for `tdeb` = 1 s (`ndeb` = 10 samples, counters `nOT`, `nSR` in the `during` action of `Operation`) before the chart locks out. A shorter glitch is ignored and a gap restarts the counter.
 - **False flame:** a flame signal where the gas valve is closed (leaking valve, wrong sensor signal) leads to Lockout with fault 5. It is checked in Idle, PrePurge, PostPurge and Wait with the same debounce (`nFF`); at the end of the pre-purge the chart also checks it before it opens the gas. The flame signal of the previous burn disappears within one sample after the valve closes, so the debounce does not trip in PostPurge.
 - **Fan monitoring:** the fan speed `fanrpm` (the driver layer turns the tach pulses into rpm) must be at least `rpmok` = 80 % of `rpmnom` at the end of the pre-purge, otherwise the gas is not opened (fault 6). While the gas is open or in the post-purge (Ignition, Run, PostPurge) a speed below `rpmok` for `tdeb` = 1 s (`nFan`) locks the chart with fault 6. PrePurge is not monitored continuously, because the fan is still accelerating there.
+- **Water pressure:** the pressure `pwater` (bar, converted by the driver layer) must stay inside the band `pstopmin` = 0.5 ... `pstopmax` = 2.8 bar. Outside it for `tdeb` = 1 s (`nP`) the flag `pok` goes to 0: the burner does not start (Idle), a start in the pre-purge is cancelled, and a burner that is running is shut down at once (PostPurge, gas closed, even before `tminon`). `pok` returns to 1 only inside the narrower start band `pstartmin` = 0.8 ... `pstartmax` = 2.5 bar (hysteresis). This is a blocking condition, not a lockout: output `fault` shows 7 while the pressure is not ok and goes back to 0 with it, no reset is needed (a user refills the circuit). The values are assumptions for a sealed heating circuit with a safety valve at about 3 bar, not product data.
 - **Reset:** the reset acts on a rising edge only (`rst > 0 && rstprev <= 0`), so a reset input that is stuck at 1 does not release the lockout. At most `nrstmax` = 3 resets are accepted since power-up (counter `nrst`, not reset by the chart); after that the lockout is permanent.
 
 Fan model: the fan speed follows the fan command of the chart (`fan` = 1 gives `rpmnom` = 3000 rpm) with a first order lag (`tauf` = 1 s, assumption). The Step block `fanhealth` goes to 0 at `tfanfail` (fan blocked or driver failure) and the speed falls to 0. The speed is an input of the chart (`fanrpm`). All values are assumptions of typical orders of magnitude.
+
+Water pressure model: the Step block `pwater` gives `pnom` = 1.5 bar and changes to `pfail` at `tpfail` (0.3 bar = leak, 3.0 bar = overpressure). The sensor itself is not modelled (ideal, no noise).
 
 Flame model (`Flame` subsystem in `isitici.slx`): the flame signal that the chart sees is `flameok = (gas of the previous sample AND flame enable) OR false flame`. The gas output of the chart is only a command; the flame appears one sample after the valve command (the delay also avoids an algebraic loop), so the chart has to prove the flame like a real controller. Fault injection: the Step block `flameenable` goes to 0 at `tflamefail` (the flame never lights or goes out), the Step block `falseflame` goes to 1 at `tfalseflame` (flame signal although the gas valve is closed). The reset `rst` is a Pulse Generator (first pulse at `trst`, period `rstperiod`, width `rstpw` percent; by default one pulse that stays at 1).
 
@@ -147,8 +150,8 @@ The burner sequence chart and the burner gas calculation are re-implemented by h
 
 How it is checked:
 
-1. **Unit tests** (`cpp/tests/test_burner_sequence.cpp`): the scenarios of `testseq.m` and `testburner.m` (REQ-BS-001 ... 015, REQ-BR-001 ... 002), plus the debounce (REQ-BS-009), the edge-triggered reset and the reset limit (REQ-BS-010, 011), the false flame (REQ-BS-012, REQ-BS-015), the fan monitoring (REQ-BS-013, 014) and the power limits in state Run (upper and lower limit, derating above `Tlimit`, reduction at a large flow-return difference).
-2. **Back-to-back test** (`cpp/tests/test_back_to_back.cpp`): `export_ref.m` runs the Simulink model in 12 scenarios (normal start, ignition failure, flame loss with reset, fast cycling, over-temperature, sensor range, stuck reset input, reset limit, false flame, fan stopped at the start, fan stopped in Run, flame in Idle) and logs the inputs and outputs of the chart at every sample. The C++ chart gets the same inputs and must produce the same outputs (state, fault, fan, gas, ignitor, power) in every sample. All 12 scenarios match over more than 25000 samples.
+1. **Unit tests** (`cpp/tests/test_burner_sequence.cpp`): the scenarios of `testseq.m` and `testburner.m` (REQ-BS-001 ... 018, REQ-BR-001 ... 002), plus the debounce (REQ-BS-009), the edge-triggered reset and the reset limit (REQ-BS-010, 011), the false flame (REQ-BS-012, REQ-BS-015), the fan monitoring (REQ-BS-013, 014), the water pressure (REQ-BS-016 ... 018, hysteresis and recovery, short dips) and the power limits in state Run (upper and lower limit, derating above `Tlimit`, reduction at a large flow-return difference).
+2. **Back-to-back test** (`cpp/tests/test_back_to_back.cpp`): `export_ref.m` runs the Simulink model in 15 scenarios (normal start, ignition failure, flame loss with reset, fast cycling, over-temperature, sensor range, stuck reset input, reset limit, false flame, fan stopped at the start, fan stopped in Run, flame in Idle, water pressure low from the start, low in Run, high in Run) and logs the inputs and outputs of the chart at every sample. The C++ chart gets the same inputs and must produce the same outputs (state, fault, fan, gas, ignitor, power) in every sample. All 15 scenarios match over more than 25000 samples.
 3. **CI** (`.github/workflows/ci.yml`): on every push, build and run all tests, once as a normal build and once with AddressSanitizer and UndefinedBehaviorSanitizer.
 
 If the chart is changed, run `export_ref.m` again, adapt the C++ code and run the tests. The back-to-back test shows immediately where the two implementations differ.
@@ -188,6 +191,10 @@ Scope and limits of the C++ part:
 | Fan stopped (speed stays 0) | no ignition, states Idle > PrePurge > Lockout, fault 6, gas never opened |
 | Fan stops at 100 s while burning | lockout after 1.30 s (about 0.3 s for the speed to fall below `rpmok` plus the 1 s debounce), fault 6, no gas |
 | Flame signal in Idle (gas closed) at 50 s | lockout after 1.00 s, fault 5, no gas |
+| Water pressure 0.3 bar from the start | the burner stays in Idle, fault 7, gas never opened |
+| Water pressure 0.3 bar (leak) at 100 s while burning | burner stopped after 0.90 s (debounce), no lockout, fault 7, no gas |
+| Water pressure 3.0 bar (overpressure) at 100 s while burning | same: stopped after 0.90 s, no lockout, fault 7, no gas |
+| Water pressure recovery (C++ unit test) | no start while the pressure is between 0.3 and 0.6 bar, start 0.1 s after 1.5 bar, fault 7 disappears with the pressure |
 | Fault debounce (C++ unit tests) | a 0.5 s over-temperature or sensor glitch is ignored, a 1 s fault locks after 1 s |
 
 ## Known limitations

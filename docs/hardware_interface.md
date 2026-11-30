@@ -27,6 +27,7 @@ The C++ class `boiler::BurnerSequence` has no hardware access. It only sees `Inp
 
 | Signal in the model | Typical hardware (assumption) | What the driver layer must provide |
 |---|---|---|
+| `pwater` | Pressure sensor, usually ratiometric 0.5 ... 4.5 V, ADC (assumption) | Conversion to bar, filtering, detection of a broken sensor wire (voltage outside the valid range) |
 | `Tflow`, `Tret` | NTC in a voltage divider, ADC | Raw value to temperature by table/Steinhart-Hart, filtering, detection of open circuit and short circuit as out-of-range (the model checks `Tsmin` ... `Tsmax`) |
 | `flameok` | Flame ionisation electrode with a rectification circuit, or a flame sensor module | Threshold and debounce of the ionisation current; software must not see the raw current |
 | `gas` | Output to a gas valve driver (usually two valves in series) | Safe default level when the processor resets (valve closed), no dependence on a single pin if the product requires redundancy |
@@ -61,13 +62,16 @@ Columns: what fails, what the application sees, what the software does today, an
 | 18 | Processor reset or program hang | Not visible to the application | Needs hardware watchdog and safe output default in the driver layer. Not part of this repository | Out of scope here |
 | 19 | Frost (very low outdoor or water temperature) | `Tflow` low | No frost protection implemented | Open |
 | 20 | Communication loss to the room unit or bus | Not modelled | No bus model in this repository | Out of scope here |
+| 21 | Water pressure too low (leak, not refilled) | `pwater` below `pstopmin` (0.5 bar) | Burner does not start, a running burner is shut down within 1 s, fault output 7, restart when the pressure is above 0.8 bar again (hysteresis) | Tested (REQ-BS-016, 017) |
+| 22 | Water pressure too high (overpressure, expansion vessel defect) | `pwater` above `pstopmax` (2.8 bar, below the safety valve at about 3 bar) | Same reaction, restart below 2.5 bar | Tested (REQ-BS-018) |
+| 23 | Pressure sensor failure (broken wire, wrong value) | Out of range or stuck value | Not detected: a stuck plausible value is trusted, a broken wire must be caught by the driver layer | Open |
 
 ## 4. Where this would go next
 
 In order of value for a gas burner control (my assessment, not a product requirement):
 
 1. Done: fan speed monitoring (fault 6) and the flame check in all states without gas.
-2. Water pressure input (low pressure blocks the burner), STB (hardware limiter) input and plausibility checks of the temperature sensors.
+2. Done: water pressure input (blocking, not latching). Next: STB (hardware limiter) input and plausibility checks of the temperature sensors.
 3. Independent over-temperature input (second sensor or limiter) so that #3 and #5 do not depend on one NTC.
 4. Pump control with pump overrun, circulation check, frost protection, time window for the reset counter.
 
