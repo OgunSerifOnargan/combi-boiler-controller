@@ -8,7 +8,7 @@ namespace boiler {
 enum class State : int { Idle = 0, PrePurge = 1, Ignition = 2, Run = 3, PostPurge = 4, Wait = 5, Lockout = 6 };
 
 // Fault codes (same as the Simulink output "fault")
-enum Fault : int { FaultNone = 0, FaultOverTemp = 1, FaultSensor = 2, FaultIgnition = 3, FaultFlameLoss = 4 };
+enum Fault : int { FaultNone = 0, FaultOverTemp = 1, FaultSensor = 2, FaultIgnition = 3, FaultFlameLoss = 4, FaultFalseFlame = 5 };
 
 struct Params {
     double Ts         = 0.1;     // s, chart sample time

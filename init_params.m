@@ -35,6 +35,7 @@ nrstmax      = 3;     % -, number of resets accepted since power-up, after that 
 % inputs from the outside world, used for fault injection in tests (1e9 s = never happens)
 tflamefail   = 1e9;   % s, time the flame signal drops to 0 (0 = no flame from the start, ignition failure)
 trst         = 1e9;   % s, time the reset input goes to 1
+tfalseflame  = 1e9;   % s, time a flame signal appears although the gas valve is closed (false flame, fault 5)
 rstperiod    = 1e9;   % s, period of the reset pulses (1e9 = a single level that stays at 1)
 rstpw        = 10;    % %, width of a reset pulse in percent of rstperiod
 

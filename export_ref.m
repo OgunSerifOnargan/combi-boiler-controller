@@ -64,6 +64,7 @@ sc = {
   'sensorrng',  'tset=60; tsetinit=60; tsetfinal=60; Tsmax=40;',                             100
   'resetheld',  'tset=60; tsetinit=60; tsetfinal=60; tflamefail=300; trst=0;',               400
   'resetcount', 'tset=60; tsetinit=60; tsetfinal=60; tflamefail=0; trst=30; rstperiod=20; rstpw=10;', 300
+  'falseflame', 'tset=60; tsetinit=60; tsetfinal=60; tfalseflame=0;',                              40
 };
 
 for s = 1:size(sc, 1)

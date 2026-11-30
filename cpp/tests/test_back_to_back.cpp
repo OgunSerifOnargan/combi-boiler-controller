@@ -82,3 +82,4 @@ TEST(BackToBack, OverTemp)  { compare("overtemp"); }
 TEST(BackToBack, SensorRng) { compare("sensorrng"); }
 TEST(BackToBack, ResetHeld)  { compare("resetheld"); }
 TEST(BackToBack, ResetCount) { compare("resetcount"); }
+TEST(BackToBack, FalseFlame) { compare("falseflame"); }

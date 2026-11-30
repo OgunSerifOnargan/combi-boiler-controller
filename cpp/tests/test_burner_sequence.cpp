@@ -14,15 +14,22 @@ namespace {
 
 struct Change { double t; int state; };
 
-// Runs the chart for T seconds. `inputs(t)` returns the inputs at time t.
+// Runs the chart for T seconds. `inputs(t)` returns the inputs at time t, where `flameok` is the
+// flame enable (1 = the flame can burn, 0 = injected flame failure). Like in the Simulink model
+// the flame signal is: (gas of the previous sample AND flame enable) OR false flame (from
+// falseFlameFrom on).
 template <class F>
 std::vector<Change> run(BurnerSequence& seq, const Params& p, double T, F inputs,
-                        std::vector<Outputs>* log = nullptr) {
+                        std::vector<Outputs>* log = nullptr, double falseFlameFrom = 1e9) {
     std::vector<Change> ch;
     const long n = static_cast<long>(T / p.Ts + 0.5);
+    double gasPrev = 0.0;
     for (long k = 0; k <= n; ++k) {
         const double t = k * p.Ts;
-        const Outputs o = seq.step(inputs(t));
+        Inputs in = inputs(t);
+        in.flameok = (((in.flameok > 0) && (gasPrev > 0)) || (t >= falseFlameFrom)) ? 1.0 : 0.0;
+        const Outputs o = seq.step(in);
+        gasPrev = o.gas;
         if (log) log->push_back(o);
         if (ch.empty() || ch.back().state != o.stateid) ch.push_back({t, o.stateid});
     }
@@ -92,6 +99,36 @@ TEST(BurnerSequence, OverTemperature) {
     EXPECT_EQ(log.back().stateid, 6);
     EXPECT_EQ(log.back().fault, FaultOverTemp);
     EXPECT_EQ(log.back().gas, 0);
+}
+
+// REQ-BS-012: a flame signal before the gas valve opens (false flame) prevents the ignition
+TEST(BurnerSequence, FalseFlameBlocksIgnition) {
+    Params p;
+    {
+        BurnerSequence seq(p);
+        std::vector<Outputs> log;
+        auto ch = run(seq, p, 20, [](double) { return heat(); }, &log, 0.0);   // flame signal from the start
+        ASSERT_EQ(ch.size(), 3u);
+        EXPECT_EQ(ch[0].state, 0); EXPECT_EQ(ch[1].state, 1); EXPECT_EQ(ch[2].state, 6);
+        EXPECT_NEAR(ch[2].t - ch[1].t, p.tprepurge, 0.25);                     // decided at the end of the pre-purge
+        EXPECT_EQ(log.back().fault, FaultFalseFlame);
+        double gasMax = 0; for (const auto& o : log) gasMax = std::max(gasMax, o.gas);
+        EXPECT_EQ(gasMax, 0.0);                                                // the gas valve never opened
+    }
+    {
+        BurnerSequence seq(p);
+        std::vector<Outputs> log;
+        auto ch = run(seq, p, 20, [](double) { return heat(); }, &log, 2.0);   // appears during the pre-purge
+        EXPECT_EQ(ch.back().state, 6);
+        EXPECT_EQ(log.back().fault, FaultFalseFlame);
+    }
+    {
+        BurnerSequence seq(p);                                                  // present while burning: no effect
+        std::vector<Outputs> log;
+        run(seq, p, 40, [](double) { return heat(); }, &log, 20.0);
+        EXPECT_EQ(log.back().stateid, 3);
+        EXPECT_EQ(log.back().fault, FaultNone);
+    }
 }
 
 // REQ-BS-009: a short glitch of the over-temperature or sensor condition does not lock the chart,
@@ -191,9 +228,12 @@ TEST(BurnerSequence, RunPowerLimits) {
     auto stateRun = [&](double Qreq, double Tflow, double Tret) {
         BurnerSequence seq(p);
         Outputs o;
-        for (long k = 0; k < 120; ++k) o = seq.step(heat(Qreq, 40));          // reach Run
-        o = seq.step(heat(Qreq, 40));
-        Inputs in = heat(Qreq, Tflow); in.Tret = Tret;
+        double gasPrev = 0.0;
+        for (long k = 0; k < 121; ++k) {                                       // reach Run (flame follows the gas)
+            Inputs in = heat(Qreq, 40); in.flameok = gasPrev;
+            o = seq.step(in); gasPrev = o.gas;
+        }
+        Inputs in = heat(Qreq, Tflow); in.Tret = Tret; in.flameok = gasPrev;
         return seq.step(in).Qout;
     };
     EXPECT_NEAR(stateRun(5000, 40, 35), 5000, 1e-9);                          // passes through

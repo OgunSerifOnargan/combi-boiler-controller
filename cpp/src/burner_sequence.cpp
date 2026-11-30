@@ -91,7 +91,12 @@ Outputs BurnerSequence::step(const Inputs& in) {
         break;
 
     case State::PrePurge:
-        if (after(p_.tprepurge)) enterIgnition();
+        // the flame signal must be absent before the gas valve opens
+        if (after(p_.tprepurge) && in.flameok <= 0) {
+            enterIgnition();
+        } else if (after(p_.tprepurge) && in.flameok > 0) {
+            enterLockout(FaultFalseFlame);
+        }
         break;
 
     case State::Ignition:
