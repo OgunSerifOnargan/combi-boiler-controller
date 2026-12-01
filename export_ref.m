@@ -76,7 +76,7 @@ sc = {
   'tflowfault', 'tset=60; tsetinit=60; tsetfinal=60; tfault=100;',                                130
   'pumpfailrun','tset=60; tsetinit=60; tsetfinal=60; tpumpfail=100;',                             130
   'pumpdead',   'tset=60; tsetinit=60; tsetfinal=60; tpumpfail=0;',                                40
-  'pumpoverrun','tset=35; tsetinit=35; tsetfinal=35; tpumpfail=560; nflowwarn=1; chen=0;',       800
+  'pumpoverrun','tset=35; tsetinit=35; tsetfinal=35; chen=0; pumpglitch=[0 1;560 0;562 1;570 0;572 1;580 0;582 1];', 800
 };
 
 try

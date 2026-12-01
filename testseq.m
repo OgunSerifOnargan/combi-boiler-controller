@@ -1,6 +1,6 @@
 % testseq.m
 % MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-028
-% Faults are injected through the flame model (tflamefail: no flame, tfalseflame: false flame), the fan model (tfanfail: fan stops), the water pressure (tpfail, pfail), the hardware limiter (tstbopen), a wrong Tflow reading (tfault, dfault), the pump health (tpumpfail)
+% Faults are injected through the flame model (tflamefail: no flame, tfalseflame: false flame), the fan model (tfanfail: fan stops), the water pressure (tpfail, pfail), the hardware limiter (tstbopen), a wrong Tflow reading (tfault, dfault), the pump health (tpumpfail, pumpglitch)
 % and the reset pulses (trst, rstperiod, rstpw)
 % and through temporary changes of Tstb, Tsmax, Hoffch, Honch, tminon and the reset pulse parameters.
 % init_params is run before every scenario, so every scenario starts from the defaults.
@@ -279,23 +279,28 @@ ok = isequal(sc.', [0 1 6]) && fl(end) == 10 && gas <= 1;
 report('REQ-BS-025', ok, sprintf('pump dead from the start: states [%s], fault = %d (expected 10), gas = %.0f W (never opened)', ...
     num2str(sc.'), fl(end), gas));
 
-%% scenario 25 and 26: the pump fails during the overrun (burner off), warning 11 (REQ-BS-026, REQ-BS-027)
-% Setpoint 35 degC: the first burn ends at about 553 s (PostPurge), Wait from about 563 s. The pump fails at 560 s.
-cases = { 'REQ-BS-026', 3, 0      % default: 1 event < nflowwarn = 3, no warning
-          'REQ-BS-027', 1, 11 };  % nflowwarn lowered to 1: the first event already gives warning 11
+%% scenario 25 and 26: short pump failures during the overrun (burner off), warning 11 (REQ-BS-026, REQ-BS-027)
+% Setpoint 35 degC, CH off (chen = 0): the first burn ends at about 553 s, then PostPurge/Wait with the pump overrun.
+% The pump health table pumpglitch (From Workspace pump_glitch) stops the pump for 2 s at 560, 570 and 580 s.
+% Each 2 s period is one no-flow event (1 s debounce). Two events: no warning; three events: warning 11.
+glitch3 = [0 1; 560 0; 562 1; 570 0; 572 1; 580 0; 582 1];
+cases = { 'REQ-BS-026', glitch3(1:5, :), 0       % two no-flow periods (560, 570 s): below nflowwarn = 3, no warning
+          'REQ-BS-027', glitch3,         11 };   % three no-flow periods: warning 11 from the third event on
 for c = 1:size(cases, 1)
     init_params; tset = 35; tsetinit = 35; tsetfinal = 35; chen = 0;   % CH off: the pump runs only for the overrun
-    tpumpfail = 560; nflowwarn = cases{c, 2};
-    out = sim('isitici','StopTime','600');
+    pumpglitch = cases{c, 2};
+    out = sim('isitici','StopTime','620');
     t = out.Stlog.Time; s = squeeze(out.Stlog.Data); fl = squeeze(out.Fltlog.Data);
-    s_fail = s(find(t >= tpumpfail, 1));                 % state when the pump fails: must be PostPurge or Wait
-    k11 = find(t >= tpumpfail & fl == 11, 1);
-    t11 = NaN; if ~isempty(k11), t11 = t(k11) - tpumpfail; end
-    gas_after = max([0; squeeze(out.Qgaslog.Data(out.Qgaslog.Time >= tpumpfail))]);
-    ok = any(s_fail == [4 5]) && all(s ~= 6) && fl(end) == cases{c, 3} && gas_after <= 1;
-    if cases{c, 3} == 11, ok = ok && t11 <= 2; end
-    report(cases{c, 1}, ok, sprintf('pump fails at %d s in state %d (overrun), nflowwarn = %d: no lockout, fault = %d (expected %d), warning after %.2f s, gas = %.0f W', ...
-        tpumpfail, s_fail, nflowwarn, fl(end), cases{c, 3}, t11, gas_after));
+    tg0 = pumpglitch(2, 1); tgl = pumpglitch(end-1, 1);                 % first and last no-flow start
+    s_g = s(t >= tg0 & t < tgl + 2);                                    % states during the no-flow periods
+    k11 = find(fl == 11, 1);
+    t11 = NaN; if ~isempty(k11), t11 = t(k11) - tgl; end                % delay from the last no-flow start
+    gas_after = max([0; squeeze(out.Qgaslog.Data(out.Qgaslog.Time >= tg0))]);
+    nper = (size(pumpglitch, 1) - 1) / 2;
+    ok = all(s_g == 4 | s_g == 5) && all(s ~= 6) && fl(end) == cases{c, 3} && gas_after <= 1;
+    if cases{c, 3} == 11, ok = ok && t11 >= 1 && t11 <= 2; else, ok = ok && isnan(t11); end
+    report(cases{c, 1}, ok, sprintf('%d no-flow periods of 2 s from %d s in the overrun (states %s), nflowwarn = %d: no lockout, fault = %d (expected %d), warning %.2f s after the last period started, gas = %.0f W', ...
+        nper, tg0, mat2str(unique(s_g).'), nflowwarn, fl(end), cases{c, 3}, t11, gas_after));
 end
 
 %% scenario 27: CH enabled, the pump runs all the time in Operation, also without a heat request (REQ-BS-028)

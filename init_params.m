@@ -47,6 +47,7 @@ dfault       = -40;   % K, size of that offset
 
 % pump (Pump subsystem)
 tpumpfail    = 1e9;   % s, time the pump fails (stops), 1e9 = never happens
+pumpglitch   = [0 1; 1e9 1];   % [s, -] pump health table (From Workspace pump_glitch, held, no interpolation): 1 = ok, 0 = no flow; default always ok
 rstperiod    = 1e9;   % s, period of the reset pulses (1e9 = a single level that stays at 1)
 rstpw        = 10;    % %, width of a reset pulse in percent of rstperiod
 
