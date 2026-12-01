@@ -34,7 +34,9 @@ struct Params {
     double pstartmin  = 0.8;     // bar, the burner may run again above this pressure
     double pstopmax   = 2.8;     // bar, above this water pressure the burner must not run
     double pstartmax  = 2.5;     // bar, the burner may run again below this pressure
-    double tpumpoverrun = 180.0; // s, the pump keeps running this long after the gas was closed (and after a lockout)
+    double tpumpoverrun = 120.0; // s, maximum pump overrun after the gas was closed (and after a lockout)
+    double tpomin     = 60.0;    // s, minimum pump overrun (carries the residual heat of the heat exchanger away)
+    double dTpo       = 3.0;     // K, after tpomin the overrun ends when Tflow - Tret < dTpo for ndeb samples
     double dTpl       = 5.0;     // K, in Run the flow temperature may be at most this much below the return temperature
     int    nflowwarn  = 3;       // no-flow events with the burner off (pump overrun) since power-up, from this count on warning 11
     double chen       = 1.0;     // CH enable (user setting): > 0 = heating on, the pump runs all the time outside Lockout;
@@ -76,6 +78,7 @@ public:
 
 private:
     long ticksFor(double seconds) const;
+    void overrunCount(const Inputs& in, bool earlyStop);   // one sample of the pump overrun counter
     bool after(double seconds) const { return ticks_ >= ticksFor(seconds); }
 
     void enterIdle();
@@ -96,7 +99,8 @@ private:
     int     nFan_   = 0;      // samples the fan was too slow in a row (only where it must run)
     int     nFF_    = 0;      // samples a flame signal was present with the gas closed in a row
     int     nP_     = 0;      // samples the water pressure was outside the stop band in a row
-    long    npo_    = 0;      // samples since the gas was closed (pump overrun counter)
+    long    npo_    = 0;      // samples since the gas was closed (pump overrun counter), set to the maximum when the overrun ends early
+    int     nDTo_   = 0;      // overrun samples in a row with Tflow - Tret < dTpo
     int     nPl_    = 0;      // samples in Run the flow temperature was implausibly far below the return temperature
     int     nFl_    = 0;      // samples the pump was commanded on (PrePurge, Ignition, Run) without flow feedback
     int     nFo_    = 0;      // samples the pump was commanded on with the burner off (Idle, PostPurge, Wait) without flow, saturates at ndeb + 1

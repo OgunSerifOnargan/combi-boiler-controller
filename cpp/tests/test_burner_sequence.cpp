@@ -1,5 +1,5 @@
 // Unit tests of the C++ burner sequence. The scenarios mirror testseq.m / testburner.m
-// (REQ-BS-001 ... 027, REQ-BR-001 ... 002).
+// (REQ-BS-001 ... 030, REQ-BR-001 ... 002).
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -347,22 +347,90 @@ TEST(BurnerSequence, PumpRunsWithTheRequest) {
     }
 }
 
-// REQ-BS-023: after the gas was closed the pump keeps running for tpumpoverrun (180 s), then stops (no request, CH off)
+// REQ-BS-029: with Tflow - Tret staying high (heat(): 10 K) the overrun runs the maximum tpumpoverrun (120 s)
 TEST(BurnerSequence, PumpOverrunAfterTheBurn) {
     Params p; p.chen = 0; BurnerSequence seq(p);
     std::vector<Outputs> log;
     run(seq, p, 300, [](double t) { return heat(t < 60.0 ? 5000 : 0); }, &log);   // the request ends at 60 s, gas closes at about 60 s
-    EXPECT_EQ(log[2300].pump, 1.0);                                              // 230 s: still in the overrun
-    EXPECT_EQ(log[2500].pump, 0.0);                                              // 250 s: overrun over
+    EXPECT_EQ(log[1700].pump, 1.0);                                              // 170 s: still in the overrun
+    EXPECT_EQ(log[1900].pump, 0.0);                                              // 190 s: overrun over
 }
 
-// REQ-BS-023: after a lockout the pump also runs for the overrun time, a heat request does not extend it
+// REQ-BS-030: after a lockout the pump also runs for the overrun time (STB: always the full time),
+// a heat request does not extend it
 TEST(BurnerSequence, PumpOverrunAfterLockout) {
     Params p; BurnerSequence seq(p);                                             // CH enabled: Lockout ignores chen
     std::vector<Outputs> log;
     run(seq, p, 320, [](double t) { Inputs in = heat(); in.stb = (t >= 100.0) ? 1 : 0; return in; }, &log);
-    EXPECT_EQ(log[2700].pump, 1.0);                                              // 270 s: 170 s after the lockout
-    EXPECT_EQ(log[2900].pump, 0.0);                                              // 290 s: 190 s after the lockout
+    EXPECT_EQ(log[2150].pump, 1.0);                                              // 215 s: 115 s after the lockout
+    EXPECT_EQ(log[2250].pump, 0.0);                                              // 225 s: 125 s after the lockout
+}
+
+// index of the first logged sample with the given state (log.size() if never)
+static size_t firstState(const std::vector<Outputs>& log, int state) {
+    for (size_t k = 0; k < log.size(); ++k) if (log[k].stateid == state) return k;
+    return log.size();
+}
+
+// index of the first logged sample from k0 on with the pump off (log.size() if never)
+static size_t pumpOffFrom(const std::vector<Outputs>& log, size_t k0) {
+    for (size_t k = k0; k < log.size(); ++k) if (log[k].pump == 0.0) return k;
+    return log.size();
+}
+
+// REQ-BS-023: Tflow - Tret below dTpo: the overrun ends after exactly tpomin (60 s), and it stays off when the
+// difference rises again (latched: with the pump off the temperatures say nothing about the heat exchanger)
+TEST(BurnerSequence, OverrunEndsAfterMinimumWhenHeatIsGone) {
+    Params p; p.chen = 0; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    run(seq, p, 300, [](double t) {
+        Inputs in = heat(t < 60.0 ? 5000 : 0);
+        in.Tret = (t >= 60.0 && t < 140.0) ? in.Tflow - 1 : in.Tflow - 10;          // 1 K after the burn, 10 K again from 140 s
+        return in; }, &log);
+    const size_t kg = firstState(log, 4);                                        // gas closed (PostPurge)
+    ASSERT_LT(kg, log.size());
+    const size_t koff = pumpOffFrom(log, kg);
+    ASSERT_LT(koff, log.size());
+    EXPECT_NEAR((koff - kg) * p.Ts, p.tpomin, 0.15);
+    for (size_t k = koff; k < log.size(); ++k) EXPECT_EQ(log[k].pump, 0.0) << k;
+}
+
+// REQ-BS-023: a dip of Tflow - Tret below dTpo shorter than the debounce time does not end the overrun,
+// one that lasts 1 s does (after tpomin)
+TEST(BurnerSequence, OverrunDtDipIsDebounced) {
+    Params p; p.chen = 0; BurnerSequence seq(p);
+    std::vector<Outputs> log;
+    run(seq, p, 300, [](double t) {
+        Inputs in = heat(t < 60.0 ? 5000 : 0);                                   // 10 K, the gas closes at about 60 s
+        if ((t >= 140.0 && t < 140.5) || t >= 160.0) in.Tret = in.Tflow - 1;   // 0.5 s dip at 140 s, low from 160 s
+        return in; }, &log);
+    const size_t kg = firstState(log, 4);
+    const size_t koff = pumpOffFrom(log, kg);
+    ASSERT_LT(koff, log.size());
+    EXPECT_NEAR(koff * p.Ts, 161.0, 0.15);                                       // 160 s + 1 s debounce, not 141 s
+}
+
+// REQ-BS-030: after a lockout with fault 1, 2, 8 or 9 the overrun runs the full time although Tflow - Tret is small;
+// after other faults (here 4, flame loss) the dT rule ends it after tpomin
+TEST(BurnerSequence, OverrunAfterLockoutDependsOnTheFault) {
+    struct Case { const char* name; int fault; double expect; };
+    for (const Case c : {Case{"flame loss", FaultFlameLoss, 60.0}, Case{"STB", FaultStb, 120.0},
+                         Case{"over-temperature", FaultOverTemp, 120.0}}) {
+        Params p; p.Tstb = 50; BurnerSequence seq(p);
+        std::vector<Outputs> log;
+        run(seq, p, 300, [&](double t) {
+            Inputs in = heat(5000, (c.fault == FaultOverTemp && t >= 100.0) ? 60 : 40);
+            in.Tret = in.Tflow - 1;                                              // small difference all the time
+            if (c.fault == FaultFlameLoss && t >= 100.0) in.flameok = 0;
+            if (c.fault == FaultStb && t >= 100.0) in.stb = 1;
+            return in; }, &log);
+        const size_t kl = firstState(log, 6);
+        ASSERT_LT(kl, log.size()) << c.name;
+        EXPECT_EQ(log[kl].fault, c.fault) << c.name;
+        const size_t koff = pumpOffFrom(log, kl);
+        ASSERT_LT(koff, log.size()) << c.name;
+        EXPECT_NEAR((koff - kl) * p.Ts, c.expect, 0.15) << c.name;
+    }
 }
 
 // REQ-BS-028: with CH enabled the pump runs in every state of Operation, also without a heat request
@@ -460,7 +528,7 @@ std::vector<Outputs> runFlow(BurnerSequence& seq, const Params& p, double T, F i
 // warning 11; the chart does not lock and the burner still starts. The count survives a lockout and reset.
 TEST(BurnerSequence, OverrunNoFlowWarningAfterThreeEvents) {
     Params p; BurnerSequence seq(p);
-    // heat request until 20 s: Run, gas closed at about 30 s (tminon), overrun until about 210 s.
+    // heat request until 20 s: Run, gas closed at about 36 s (tminon), overrun until about 156 s (dT 10 K: maximum).
     // No-flow periods in the overrun: 0.5 s at 45 s (too short), 5 s at 50 s (one event), 1.5 s at 60 s
     // and at 70 s. Heat request again from 220 s (pump healthy). STB trips at 300 s, closes at 305 s,
     // reset pulse at 310 s.

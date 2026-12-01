@@ -24,7 +24,9 @@ tpostpurge   = 10;    % s, post-purge: fan runs, gas closed
 tminoff      = 60;    % s, anti-cycling: minimum time between burner stop and next start
 tminon       = 30;    % s, minimum burn time after a start
 chen         = 1;     % -, CH enable (user setting, 1 = heating on: the pump runs all the time in Operation), 0 = pump only with Qreq and overrun
-tpumpoverrun = 180;   % s, pump keeps running after the burner stopped
+tpumpoverrun = 120;   % s, maximum pump overrun after the burner stopped (Bosch 3-d6 default 2 min)
+tpomin       = 60;    % s, minimum pump overrun (carries the residual heat of the heat exchanger away)
+dTpo         = 3;     % K, the overrun ends early (after tpomin) when Tflow - Tret < dTpo for ndeb samples
 nflowwarn    = 3;     % -, no-flow events while the pump runs with the burner off (overrun) since power-up, from this count on warning 11
 Tstb         = 95;    % degC, over-temperature limit: lockout (fault 1)
 Tlimit       = 90;    % degC, soft limit: burner power is reduced above this flow temperature
@@ -99,7 +101,8 @@ Kich       = 6;      % W/(K s), integral gain (retuned for plant v2)
 Ktch       = 0.005;  % tracking (anti-windup) coefficient
 Tsch       = 0.1;    % s, controller sample time
 ndeb       = round(tdeb/Tsch);   % -, debounce time in chart samples (chart parameter)
-npumpoverrun = round(tpumpoverrun/Tsch);   % -, pump overrun time in chart samples (chart parameter)
+npumpoverrun = round(tpumpoverrun/Tsch);   % -, maximum pump overrun time in chart samples (chart parameter)
+npomin       = round(tpomin/Tsch);         % -, minimum pump overrun time in chart samples (chart parameter)
 
 % burner shutoff hysteresis (low load)
 Hoffch     = 3;      % K, burner off when T >= setpoint + Hoffch

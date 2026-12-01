@@ -1,11 +1,13 @@
 % testseq.m
-% MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-028
+% MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-030
 % Faults are injected through the flame model (tflamefail: no flame, tfalseflame: false flame), the fan model (tfanfail: fan stops), the water pressure (tpfail, pfail), the hardware limiter (tstbopen), a wrong Tflow reading (tfault, dfault), the pump health (tpumpfail, pumpglitch)
 % and the reset pulses (trst, rstperiod, rstpw)
 % and through temporary changes of Tstb, Tsmax, Hoffch, Honch, tminon and the reset pulse parameters.
 % init_params is run before every scenario, so every scenario starts from the defaults.
 % Pump command: Pumplog (0 = off, 1 = on). chen = 1 (CH enabled, default): the pump runs all the time in Operation;
 % the scenarios that test the demand and overrun logic set chen = 0.
+% Pump overrun: at least tpomin (60 s), then it ends when Tflow - Tret < dTpo (3 K) for 1 s, at most tpumpoverrun (120 s);
+% after a lockout with fault 1, 2, 8 or 9 always the full tpumpoverrun.
 % State numbers (Stlog): 0 Idle, 1 PrePurge, 2 Ignition, 3 Run, 4 PostPurge, 5 Wait, 6 Lockout.
 % Fault numbers (Fltlog): 0 none, 1 over-temperature, 2 sensor fault, 3 ignition failure, 4 flame loss, 5 false flame, 6 fan fault, 7 water pressure (not latching: the fault goes away when the pressure is back), 8 hardware limiter (STB) tripped, 9 sensor plausibility (Tflow far below Tret in Run), 10 no circulation (pump commanded on, no flow feedback), 11 warning: repeated no-flow while the pump runs with the burner off (not latching the burner, counted since power-up).
 
@@ -243,18 +245,24 @@ ok = p(1) == 0 && any(act) && all(p(act) == 1);
 report('REQ-BS-022', ok, sprintf('pump off at the start (%d), on in all %d samples of PrePurge, Ignition and Run (%d of %d on)', ...
     p(1), nnz(act), nnz(p(act) == 1), nnz(act)));
 
-%% scenario 22: pump overrun after a lockout (REQ-BS-023)
-init_params; tset = 60; tsetinit = 60; tsetfinal = 60; chen = 0;
-tflamefail = 300;                % flame lost at 300 s, lockout, the heat request stays
-out = sim('isitici','StopTime','520');
-t_lock = first_time(out.Stlog, 6);
-tp = out.Pumplog.Time; p = squeeze(out.Pumplog.Data);
-k_off = find(tp >= t_lock & p == 0, 1);
-t_off = NaN; if ~isempty(k_off), t_off = tp(k_off); end
-p_before = p(find(tp >= t_lock + tpumpoverrun - 10, 1));
-ok = ~isnan(t_lock) && ~isnan(t_off) && abs((t_off - t_lock) - tpumpoverrun) <= TOL && p_before == 1;
-report('REQ-BS-023', ok, sprintf('lockout at %.1f s, pump still on 10 s before the overrun ends (%d), pump off after %.1f s (expected %d s)', ...
-    t_lock, p_before, t_off - t_lock, tpumpoverrun));
+%% scenario 22: the overrun ends after the minimum time when the heat is gone (REQ-BS-023)
+% a) normal burner stop: setpoint 35 degC, CH off, the first burn ends at about 553 s (PostPurge); Tflow - Tret is already
+%    below 3 K at minimum power, so the overrun ends at tpomin.
+% b) lockout with a fault that does not need the full time (flame loss, fault 4): the dT rule applies as well.
+cases = { 'burner stop',         35, 1e9, 'PostPurge', 4, 800
+          'lockout fault 4',     60, 300, 'Lockout',   6, 520 };
+ok = true; txt = '';
+for c = 1:size(cases, 1)
+    init_params; tset = cases{c, 2}; tsetinit = tset; tsetfinal = tset; chen = 0;
+    tflamefail = cases{c, 3};        % flame lost at 300 s in case b (the heat request stays)
+    out = sim('isitici','StopTime',num2str(cases{c, 6}));
+    t0 = first_time(out.Stlog, cases{c, 5});
+    [t_off, p_before] = overrun_end(out.Pumplog, t0, tpomin);
+    okc = ~isnan(t0) && ~isnan(t_off) && abs((t_off - t0) - tpomin) <= TOL && p_before == 1;
+    ok = ok && okc;
+    txt = [txt sprintf('%s: %s at %.1f s, pump off after %.1f s; ', cases{c, 1}, cases{c, 4}, t0, t_off - t0)]; %#ok<AGROW>
+end
+report('REQ-BS-023', ok, sprintf('%s(expected tpomin = %d s, pump on before)', txt, tpomin));
 
 %% scenario 23: the pump fails while the burner runs, no circulation (REQ-BS-024)
 init_params; tset = 60; tsetinit = 60; tsetfinal = 60;
@@ -304,7 +312,7 @@ for c = 1:size(cases, 1)
 end
 
 %% scenario 27: CH enabled, the pump runs all the time in Operation, also without a heat request (REQ-BS-028)
-% Setpoint 35 degC: the first burn ends at about 553 s, the overrun alone would end at about 733 s.
+% Setpoint 35 degC: the first burn ends at about 553 s, the overrun alone would end at about 613 s.
 % With chen = 1 the pump must still run after that (Wait/Idle), so the sensor sees circulating water.
 init_params; tset = 35; tsetinit = 35; tsetfinal = 35; chen = 1;
 out = sim('isitici','StopTime','900');
@@ -316,6 +324,31 @@ ok = p(1) == 0 && all(p(2:end) == 1) && nnz(off & late) > 0 && all(s ~= 6);
 report('REQ-BS-028', ok, sprintf('chen = 1: pump on in %d of %d samples after the first, %d samples with the burner off after 750 s (overrun over), pump on in all of them', ...
     nnz(p(2:end) == 1), n - 1, nnz(off & late)));
 
+%% scenario 28: the overrun runs the maximum time while Tflow - Tret stays high (REQ-BS-029)
+% Setpoint 35 degC, CH off, burn ends at about 553 s. From 555 s the Tflow reading of the chart is 10 K too high
+% (fault injection tfault, dfault = +10 K): Tflow - Tret stays above dTpo, so the overrun runs to tpumpoverrun.
+init_params; tset = 35; tsetinit = 35; tsetfinal = 35; chen = 0;
+tfault = 555; dfault = 10;
+out = sim('isitici','StopTime','720');
+t0 = first_time(out.Stlog, 4);
+[t_off, p_before] = overrun_end(out.Pumplog, t0, tpumpoverrun);
+fl = squeeze(out.Fltlog.Data); s = squeeze(out.Stlog.Data);
+ok = ~isnan(t0) && t0 < tfault && ~isnan(t_off) && abs((t_off - t0) - tpumpoverrun) <= TOL && p_before == 1 && all(s ~= 6) && all(fl == 0);
+report('REQ-BS-029', ok, sprintf('Tflow reading +%d K from %d s: PostPurge at %.1f s, pump off after %.1f s (expected tpumpoverrun = %d s), no fault', ...
+    dfault, tfault, t0, t_off - t0, tpumpoverrun));
+
+%% scenario 29: after a lockout with fault 1, 2, 8 or 9 the overrun always runs the full time (REQ-BS-030)
+% STB opens at 100 s (fault 8): Tflow - Tret falls below dTpo like in REQ-BS-023 b, but the pump must run tpumpoverrun.
+init_params; tset = 60; tsetinit = 60; tsetfinal = 60; chen = 0;
+tstbopen = 100;
+out = sim('isitici','StopTime','300');
+t_lock = first_time(out.Stlog, 6);
+[t_off, p_before] = overrun_end(out.Pumplog, t_lock, tpumpoverrun);
+fl = squeeze(out.Fltlog.Data);
+ok = ~isnan(t_lock) && ~isnan(t_off) && abs((t_off - t_lock) - tpumpoverrun) <= TOL && p_before == 1 && fl(end) == 8;
+report('REQ-BS-030', ok, sprintf('STB lockout (fault %d) at %.1f s: pump off after %.1f s (expected tpumpoverrun = %d s, no early stop)', ...
+    fl(end), t_lock, t_off - t_lock, tpumpoverrun));
+
 fprintf('\n');
 
 function [tc, sc] = changes(ts)
@@ -324,6 +357,14 @@ t = ts.Time; s = squeeze(ts.Data);
 idx = [1; find(diff(s) ~= 0) + 1];
 tc = t(idx); sc = s(idx);
 tc = tc(:); sc = sc(:);
+end
+
+function [t_off, p_before] = overrun_end(pl, t0, texp)
+% first time the pump command is 0 after t0 (NaN if never), and the pump command 1 s before the expected end
+tp = pl.Time; p = squeeze(pl.Data);
+k = find(tp >= t0 & p == 0, 1);
+t_off = NaN; if ~isempty(k), t_off = tp(k); end
+p_before = p(find(tp >= t0 + texp - 1, 1));
 end
 
 function t0 = first_time(ts, value)

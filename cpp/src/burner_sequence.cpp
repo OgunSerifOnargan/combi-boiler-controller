@@ -7,6 +7,16 @@ namespace boiler {
 
 BurnerSequence::BurnerSequence(const Params& p) : p_(p) {}
 
+void BurnerSequence::overrunCount(const Inputs& in, bool earlyStop) {
+    // pump overrun: count up to the maximum; after the minimum time it ends early (latched by setting the counter
+    // to the maximum) once Tflow - Tret has been below dTpo for ndeb samples (the heat has been carried away)
+    if (npo_ < ticksFor(p_.tpumpoverrun)) {
+        npo_ += 1;
+        if (in.Tflow - in.Tret < p_.dTpo) nDTo_ += 1; else nDTo_ = 0;
+        if (earlyStop && npo_ >= ticksFor(p_.tpomin) && nDTo_ >= p_.ndeb) npo_ = ticksFor(p_.tpumpoverrun);
+    }
+}
+
 long BurnerSequence::ticksFor(double seconds) const {
     // after(n, sec): true once n seconds, counted in chart samples, have elapsed
     return static_cast<long>(std::llround(seconds / p_.Ts));
@@ -45,7 +55,7 @@ void BurnerSequence::enterWait() {
 
 void BurnerSequence::enterLockout(int faultCode) {
     out_.fault = faultCode;
-    state_ = State::Lockout; ticks_ = 0; npo_ = 0;
+    state_ = State::Lockout; ticks_ = 0; npo_ = 0; nDTo_ = 0;
     out_.gas = 0; out_.fan = 0; out_.ignitor = 0; out_.Qout = 0; out_.stateid = 6;
 }
 
@@ -54,7 +64,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
         // default transitions: Operation (entry: fault = 0), then Idle
         started_ = true;
         out_.fault = FaultNone;
-        nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; nPl_ = 0; nFl_ = 0; nFo_ = 0; pok_ = false;
+        nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; nPl_ = 0; nFl_ = 0; nFo_ = 0; nDTo_ = 0; pok_ = false;
         npo_ = ticksFor(p_.tpumpoverrun);                  // entry of Operation: no overrun running, pump off
         out_.pump = 0;
         enterIdle();
@@ -67,14 +77,18 @@ Outputs BurnerSequence::step(const Inputs& in) {
         if (in.rst > 0 && rstprev_ <= 0 && nrst_ < p_.nrstmax && in.stb <= 0) {
             nrst_ += 1;
             out_.fault = FaultNone;
-            nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; nPl_ = 0; nFl_ = 0; nFo_ = 0; pok_ = false;   // nFoev_ is kept
+            nOT_ = 0; nSR_ = 0; nFan_ = 0; nFF_ = 0; nP_ = 0; nPl_ = 0; nFl_ = 0; nFo_ = 0; nDTo_ = 0; pok_ = false;   // nFoev_ is kept
             npo_ = ticksFor(p_.tpumpoverrun);              // entry of Operation: the overrun after the lockout ends
             out_.pump = 0;                                 // ... and the pump stops in the same sample
             enterIdle();
             return out_;
         }
-        // during action of Lockout: the pump keeps running for the overrun time to carry the heat away
-        if (npo_ < ticksFor(p_.tpumpoverrun)) npo_ += 1;
+        // during action of Lockout: the pump keeps running for the overrun time to carry the heat away;
+        // after over-temperature, sensor range, STB or plausibility faults the temperatures are not trusted
+        // (or the heat must go), so there the overrun always runs the full time
+        const bool fullTime = out_.fault == FaultOverTemp || out_.fault == FaultSensor ||
+                              out_.fault == FaultStb || out_.fault == FaultPlausibility;
+        overrunCount(in, !fullTime);
         out_.pump = (npo_ < ticksFor(p_.tpumpoverrun)) ? 1.0 : 0.0;
         rstprev_ = in.rst;
         return out_;
@@ -124,8 +138,9 @@ Outputs BurnerSequence::step(const Inputs& in) {
     }
     // pump: runs all the time while CH is enabled (the sensor must see circulating water to detect a heat demand),
     // otherwise while there is a heat request, and for the overrun time after the gas was closed
-    if (s == State::Ignition || s == State::Run) npo_ = 0;
-    else if (npo_ < ticksFor(p_.tpumpoverrun)) npo_ += 1;
+    // (at least tpomin, then until Tflow - Tret < dTpo, at most tpumpoverrun)
+    if (s == State::Ignition || s == State::Run) { npo_ = 0; nDTo_ = 0; }
+    else overrunCount(in, true);
     out_.pump = (p_.chen > 0 || in.Qreq > 0 || npo_ < ticksFor(p_.tpumpoverrun)) ? 1.0 : 0.0;
     rstprev_ = in.rst;
 

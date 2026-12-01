@@ -70,13 +70,14 @@ Columns: what fails, what the application sees, what the software does today, an
 | 23 | Pressure sensor failure (broken wire, wrong value) | Out of range or stuck value | Not detected: a stuck plausible value is trusted, a broken wire must be caught by the driver layer | Open |
 | 24 | Hardware limiter (STB) trips | `stb` = 1 | Lockout with fault 8 in the same sample from any state. A reset is ignored while the STB is open; after it has closed a new reset edge releases the lockout | Tested (REQ-BS-019, 020) |
 | 25 | Flow NTC reads far too low while the burner runs | In Run: `Tflow < Tret - dTpl` (5 K) for 1 s | Lockout with fault 9. Tested with an offset of -40 K on the reading; smaller drifts are not detected | Tested (REQ-BS-021) |
+| 26 | Pump stops too early after the burn (residual heat of the heat exchanger boils the standing water, over-temperature or STB trip on the next check) | Small `Tflow - Tret` at the stop (at minimum power about 2.3 K) although the metal is still hot | The overrun runs at least 60 s before the flow-return difference may end it (< 3 K for 1 s), at most 120 s; after faults 1, 2, 8, 9 always 120 s. The residual heat itself is not modelled (no metal node in the plant) | Tested (REQ-BS-023, 029, 030) |
 
 ## 4. Where this would go next
 
 In order of value for a gas burner control (my assessment, not a product requirement):
 
 1. Done: fan speed monitoring (fault 6) and the flame check in all states without gas.
-2. Done: water pressure input (blocking, not latching), STB input, the plausibility check of `Tflow` against `Tret` (fault 9) and the pump command with overrun, the flow feedback with a circulation check (fault 10) and the overrun no-flow warning (11). Next: dry-run protection of the pump.
+2. Done: water pressure input (blocking, not latching), STB input, the plausibility check of `Tflow` against `Tret` (fault 9) and the pump command with a temperature-dependent overrun (60 ... 120 s), the flow feedback with a circulation check (fault 10) and the overrun no-flow warning (11). Next: dry-run protection of the pump.
 3. Independent over-temperature input (second sensor or limiter) so that #3 and #5 do not depend on one NTC.
 4. Frost protection, time window for the reset counter, detection of reduced flow.
 
