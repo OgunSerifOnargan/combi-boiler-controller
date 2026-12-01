@@ -338,7 +338,7 @@ TEST(BurnerSequence, PlausibilityIgnoresSmallDifferenceAndOtherStates) {
 
 // REQ-BS-022: the pump is off at the start and runs from the heat request on, in PrePurge, Ignition and Run
 TEST(BurnerSequence, PumpRunsWithTheRequest) {
-    Params p; BurnerSequence seq(p);
+    Params p; p.chen = 0; BurnerSequence seq(p);
     std::vector<Outputs> log;
     run(seq, p, 60, [](double) { return heat(); }, &log);
     EXPECT_EQ(log.front().pump, 0.0);
@@ -347,9 +347,9 @@ TEST(BurnerSequence, PumpRunsWithTheRequest) {
     }
 }
 
-// REQ-BS-023: after the gas was closed the pump keeps running for tpumpoverrun (180 s), then stops (no request)
+// REQ-BS-023: after the gas was closed the pump keeps running for tpumpoverrun (180 s), then stops (no request, CH off)
 TEST(BurnerSequence, PumpOverrunAfterTheBurn) {
-    Params p; BurnerSequence seq(p);
+    Params p; p.chen = 0; BurnerSequence seq(p);
     std::vector<Outputs> log;
     run(seq, p, 300, [](double t) { return heat(t < 60.0 ? 5000 : 0); }, &log);   // the request ends at 60 s, gas closes at about 60 s
     EXPECT_EQ(log[2300].pump, 1.0);                                              // 230 s: still in the overrun
@@ -358,11 +358,25 @@ TEST(BurnerSequence, PumpOverrunAfterTheBurn) {
 
 // REQ-BS-023: after a lockout the pump also runs for the overrun time, a heat request does not extend it
 TEST(BurnerSequence, PumpOverrunAfterLockout) {
-    Params p; BurnerSequence seq(p);
+    Params p; BurnerSequence seq(p);                                             // CH enabled: Lockout ignores chen
     std::vector<Outputs> log;
     run(seq, p, 320, [](double t) { Inputs in = heat(); in.stb = (t >= 100.0) ? 1 : 0; return in; }, &log);
     EXPECT_EQ(log[2700].pump, 1.0);                                              // 270 s: 170 s after the lockout
     EXPECT_EQ(log[2900].pump, 0.0);                                              // 290 s: 190 s after the lockout
+}
+
+// REQ-BS-028: with CH enabled the pump runs in every state of Operation, also without a heat request
+// (Idle, Wait); with CH off the same profile stops the pump after the overrun
+TEST(BurnerSequence, PumpRunsAllTheTimeWithChEnabled) {
+    for (double chen : {1.0, 0.0}) {
+        Params p; p.chen = chen; BurnerSequence seq(p);
+        std::vector<Outputs> log;
+        run(seq, p, 400, [](double t) { return heat(t < 60.0 ? 5000 : 0); }, &log);   // request ends at 60 s
+        EXPECT_EQ(log.front().pump, 0.0) << chen;                                    // first sample: Operation entry
+        EXPECT_EQ(log[1].pump, 1.0) << chen;                                         // Idle with request
+        EXPECT_EQ(log[3500].stateid, 0) << chen;                                     // 350 s: Idle, no request
+        EXPECT_EQ(log[3500].pump, chen) << chen;                                     // on only with CH enabled
+    }
 }
 
 // REQ-BS-024: the pump fails while the burner runs: no flow feedback for the debounce time
@@ -402,10 +416,11 @@ TEST(BurnerSequence, NoCirculationIgnoresShortDipAndOverrun) {
         EXPECT_EQ(log.back().stateid, 3);
         EXPECT_EQ(log.back().fault, FaultNone);
     }
-    {   // the request ends at 60 s, the pump fails at 80 s during the overrun
-        BurnerSequence seq(p);
+    {   // the request ends at 60 s, the pump fails at 80 s during the overrun (CH off: overrun only)
+        Params q = p; q.chen = 0;
+        BurnerSequence seq(q);
         std::vector<Outputs> log;
-        run(seq, p, 150, [](double t) { return heat(t < 60.0 ? 5000 : 0); }, &log, 1e9, 1e9, 80.0);
+        run(seq, q, 150, [](double t) { return heat(t < 60.0 ? 5000 : 0); }, &log, 1e9, 1e9, 80.0);
         for (const auto& o : log) EXPECT_NE(o.stateid, 6);
         EXPECT_EQ(log.back().fault, FaultNone);
     }

@@ -23,6 +23,7 @@ nmax         = 3;     % -, ignition attempts before lockout (fault 3)
 tpostpurge   = 10;    % s, post-purge: fan runs, gas closed
 tminoff      = 60;    % s, anti-cycling: minimum time between burner stop and next start
 tminon       = 30;    % s, minimum burn time after a start
+chen         = 1;     % -, CH enable (user setting, 1 = heating on: the pump runs all the time in Operation), 0 = pump only with Qreq and overrun
 tpumpoverrun = 180;   % s, pump keeps running after the burner stopped
 nflowwarn    = 3;     % -, no-flow events while the pump runs with the burner off (overrun) since power-up, from this count on warning 11
 Tstb         = 95;    % degC, over-temperature limit: lockout (fault 1)

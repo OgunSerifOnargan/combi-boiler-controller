@@ -1,10 +1,11 @@
 % testseq.m
-% MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-027
+% MIL test: burner sequence and protection (BurnerSequence chart), REQ-BS-001 ... REQ-BS-028
 % Faults are injected through the flame model (tflamefail: no flame, tfalseflame: false flame), the fan model (tfanfail: fan stops), the water pressure (tpfail, pfail), the hardware limiter (tstbopen), a wrong Tflow reading (tfault, dfault), the pump health (tpumpfail)
 % and the reset pulses (trst, rstperiod, rstpw)
 % and through temporary changes of Tstb, Tsmax, Hoffch, Honch, tminon and the reset pulse parameters.
 % init_params is run before every scenario, so every scenario starts from the defaults.
-% Pump command: Pumplog (0 = off, 1 = on).
+% Pump command: Pumplog (0 = off, 1 = on). chen = 1 (CH enabled, default): the pump runs all the time in Operation;
+% the scenarios that test the demand and overrun logic set chen = 0.
 % State numbers (Stlog): 0 Idle, 1 PrePurge, 2 Ignition, 3 Run, 4 PostPurge, 5 Wait, 6 Lockout.
 % Fault numbers (Fltlog): 0 none, 1 over-temperature, 2 sensor fault, 3 ignition failure, 4 flame loss, 5 false flame, 6 fan fault, 7 water pressure (not latching: the fault goes away when the pressure is back), 8 hardware limiter (STB) tripped, 9 sensor plausibility (Tflow far below Tret in Run), 10 no circulation (pump commanded on, no flow feedback), 11 warning: repeated no-flow while the pump runs with the burner off (not latching the burner, counted since power-up).
 
@@ -233,7 +234,7 @@ report('REQ-BS-021', ok, sprintf('Tflow reads %d K too low from %d s, lockout af
     dfault, tfault, t_lock - tfault, fl(end), gas_after));
 
 %% scenario 21: the pump is off at the start and runs with the heat request (REQ-BS-022)
-init_params; tset = 60; tsetinit = 60; tsetfinal = 60;
+init_params; tset = 60; tsetinit = 60; tsetfinal = 60; chen = 0;
 out = sim('isitici','StopTime','30');
 s = squeeze(out.Stlog.Data); p = squeeze(out.Pumplog.Data);
 n = min(numel(s), numel(p)); s = s(1:n); p = p(1:n);
@@ -243,7 +244,7 @@ report('REQ-BS-022', ok, sprintf('pump off at the start (%d), on in all %d sampl
     p(1), nnz(act), nnz(p(act) == 1), nnz(act)));
 
 %% scenario 22: pump overrun after a lockout (REQ-BS-023)
-init_params; tset = 60; tsetinit = 60; tsetfinal = 60;
+init_params; tset = 60; tsetinit = 60; tsetfinal = 60; chen = 0;
 tflamefail = 300;                % flame lost at 300 s, lockout, the heat request stays
 out = sim('isitici','StopTime','520');
 t_lock = first_time(out.Stlog, 6);
@@ -283,7 +284,7 @@ report('REQ-BS-025', ok, sprintf('pump dead from the start: states [%s], fault =
 cases = { 'REQ-BS-026', 3, 0      % default: 1 event < nflowwarn = 3, no warning
           'REQ-BS-027', 1, 11 };  % nflowwarn lowered to 1: the first event already gives warning 11
 for c = 1:size(cases, 1)
-    init_params; tset = 35; tsetinit = 35; tsetfinal = 35;
+    init_params; tset = 35; tsetinit = 35; tsetfinal = 35; chen = 0;   % CH off: the pump runs only for the overrun
     tpumpfail = 560; nflowwarn = cases{c, 2};
     out = sim('isitici','StopTime','600');
     t = out.Stlog.Time; s = squeeze(out.Stlog.Data); fl = squeeze(out.Fltlog.Data);
@@ -296,6 +297,19 @@ for c = 1:size(cases, 1)
     report(cases{c, 1}, ok, sprintf('pump fails at %d s in state %d (overrun), nflowwarn = %d: no lockout, fault = %d (expected %d), warning after %.2f s, gas = %.0f W', ...
         tpumpfail, s_fail, nflowwarn, fl(end), cases{c, 3}, t11, gas_after));
 end
+
+%% scenario 27: CH enabled, the pump runs all the time in Operation, also without a heat request (REQ-BS-028)
+% Setpoint 35 degC: the first burn ends at about 553 s, the overrun alone would end at about 733 s.
+% With chen = 1 the pump must still run after that (Wait/Idle), so the sensor sees circulating water.
+init_params; tset = 35; tsetinit = 35; tsetfinal = 35; chen = 1;
+out = sim('isitici','StopTime','900');
+t = out.Stlog.Time; s = squeeze(out.Stlog.Data); p = squeeze(out.Pumplog.Data);
+n = min(numel(s), numel(p)); t = t(1:n); s = s(1:n); p = p(1:n);
+off = s == 0 | s == 4 | s == 5;                         % burner off: Idle, PostPurge, Wait
+late = t > 750;                                         % after the end of the overrun
+ok = p(1) == 0 && all(p(2:end) == 1) && nnz(off & late) > 0 && all(s ~= 6);
+report('REQ-BS-028', ok, sprintf('chen = 1: pump on in %d of %d samples after the first, %d samples with the burner off after 750 s (overrun over), pump on in all of them', ...
+    nnz(p(2:end) == 1), n - 1, nnz(off & late)));
 
 fprintf('\n');
 

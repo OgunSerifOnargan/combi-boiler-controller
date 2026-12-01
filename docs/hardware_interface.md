@@ -27,7 +27,7 @@ The C++ class `boiler::BurnerSequence` has no hardware access. It only sees `Inp
 
 | Signal in the model | Typical hardware (assumption) | What the driver layer must provide |
 |---|---|---|
-| `pump` | Output to a pump driver (relay, triac or PWM for a modulating pump, assumption); here a 0/1 command | Safe default when the processor resets, switch-off delay |
+| `pump` | Output to a pump driver (relay, triac or PWM for a modulating pump, assumption); here a 0/1 command; with CH enabled (`chen` = 1) it is on all the time outside Lockout | Safe default when the processor resets, switch-off delay |
 | `flowfb` | Flow switch (reed contact or paddle, digital input), a flow sensor (Hall turbine, pulse frequency) or the speed/power feedback of a modulating pump (PWM feedback); assumption, depends on the product | Conversion to 0/1 (or a flow fraction 0 ... 1, threshold 0.5 in the chart), debounce/filtering, a broken wire must read as "no flow" (fail-safe). In the model: pump command times pump health, delayed by one sample |
 | `stb` | Contact of the hardware limiter (STB, opens when tripped), digital input | Debounce/filtering of the input and inversion so that 1 = tripped |
 | `pwater` | Pressure sensor, usually ratiometric 0.5 ... 4.5 V, ADC (assumption) | Conversion to bar, filtering, detection of a broken sensor wire (voltage outside the valid range) |

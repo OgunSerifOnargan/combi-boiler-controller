@@ -122,10 +122,11 @@ Outputs BurnerSequence::step(const Inputs& in) {
     } else {
         nFo_ = 0;
     }
-    // pump: runs while there is a heat request, and for the overrun time after the gas was closed
+    // pump: runs all the time while CH is enabled (the sensor must see circulating water to detect a heat demand),
+    // otherwise while there is a heat request, and for the overrun time after the gas was closed
     if (s == State::Ignition || s == State::Run) npo_ = 0;
     else if (npo_ < ticksFor(p_.tpumpoverrun)) npo_ += 1;
-    out_.pump = (in.Qreq > 0 || npo_ < ticksFor(p_.tpumpoverrun)) ? 1.0 : 0.0;
+    out_.pump = (p_.chen > 0 || in.Qreq > 0 || npo_ < ticksFor(p_.tpumpoverrun)) ? 1.0 : 0.0;
     rstprev_ = in.rst;
 
     switch (state_) {

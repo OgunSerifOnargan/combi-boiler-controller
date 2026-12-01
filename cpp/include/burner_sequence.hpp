@@ -37,6 +37,8 @@ struct Params {
     double tpumpoverrun = 180.0; // s, the pump keeps running this long after the gas was closed (and after a lockout)
     double dTpl       = 5.0;     // K, in Run the flow temperature may be at most this much below the return temperature
     int    nflowwarn  = 3;       // no-flow events with the burner off (pump overrun) since power-up, from this count on warning 11
+    double chen       = 1.0;     // CH enable (user setting): > 0 = heating on, the pump runs all the time outside Lockout;
+                                 // 0 = the pump runs only with the heat request and for the overrun
 };
 
 struct Inputs {
