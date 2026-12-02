@@ -1,0 +1,20 @@
+# clang-tidy configuration of the C++ control software (run by the CI job "quality")
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  clang-analyzer-*,
+  performance-*,
+  readability-braces-around-statements,
+  readability-implicit-bool-conversion,
+  readability-misleading-indentation,
+  cppcoreguidelines-init-variables,
+  cppcoreguidelines-pro-type-member-init,
+  misc-redundant-expression,
+  misc-unused-parameters
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/cpp/(include|src|target)/.*'
+CheckOptions:
+  - key: readability-braces-around-statements.ShortStatementLines
+    value: '2'

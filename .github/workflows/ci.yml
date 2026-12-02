@@ -49,3 +49,32 @@ jobs:
             build-fw/boiler_fw.elf
             build-fw/boiler_fw.bin
             build-fw/boiler_fw.map
+
+  quality:
+    runs-on: ubuntu-latest
+    name: quality (coverage, cppcheck, clang-tidy, traceability)
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y cppcheck clang-tidy lcov
+      - name: Build with coverage and compile commands
+        run: >
+          cmake -S cpp -B build-cov -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          -DCMAKE_CXX_FLAGS="--coverage -O0" && cmake --build build-cov -j 2
+      - name: Tests
+        run: ctest --test-dir build-cov --output-on-failure
+      - name: Coverage of the control software (cpp/src, cpp/include)
+        run: |
+          lcov --capture --directory build-cov --output-file cov.info --ignore-errors mismatch,inconsistent
+          lcov --extract cov.info "*/cpp/src/*" "*/cpp/include/*" --output-file cov_app.info
+          lcov --summary cov_app.info | tee cov.txt
+          echo '### Coverage of the control software' >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY; cat cov.txt >> $GITHUB_STEP_SUMMARY; echo '```' >> $GITHUB_STEP_SUMMARY
+      - name: cppcheck
+        run: >
+          cppcheck --enable=warning,style,performance,portability --std=c++17 --error-exitcode=1
+          --inline-suppr --suppress=missingIncludeSystem -I cpp/include cpp/src cpp/include cpp/target/stm32g474
+      - name: clang-tidy
+        run: clang-tidy -p build-cov --quiet cpp/src/*.cpp
+      - name: Requirement traceability (every requirement has a test)
+        run: python3 tools/traceability.py
