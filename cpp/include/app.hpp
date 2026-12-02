@@ -49,12 +49,26 @@ struct AppOutputs {
     double pumpspd = 0.0; // pump speed 0 ... 1 (modulating pump)
 };
 
+// Limits of the user settings (a display board sends whatever its buttons give; the boiler limits them).
+struct InputLimits {
+    double tsetchMin = 25.0, tsetchMax = 80.0;     // degC, heating setpoint
+    double TdhwsetMin = 35.0, TdhwsetMax = 60.0;   // degC, hot water setpoint (scalding risk above 60)
+    double Tsmin = -20.0, Tsmax = 130.0;           // degC, valid range of a temperature reading
+};
+
+// Input validation (REQ-IN-001 ... 003): user setpoints are limited; a non-finite value (NaN, inf) of any input is
+// replaced by its fail-safe value (temperature: out of range = sensor fault; flow, pressure, flame, fan speed,
+// reset: 0; STB: tripped); a control temperature outside the valid range stops the heat request of its loop.
+AppInputs sanitize(const AppInputs& in, const InputLimits& lim = InputLimits());
+
 class App {
 public:
     explicit App(const AppParams& p = AppParams());
+    // step() validates the inputs first (sanitize) and then runs the control software
     AppOutputs step(const AppInputs& in);
 private:
     ControlParams ctrl_;
+    InputLimits lim_;
     SetpointGenerator setpoint_;
     ChController ch_;
     DhwController dhw_;

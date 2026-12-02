@@ -112,6 +112,19 @@ One lumped proportional TRV in the radiator branch (`xptrv` = 2 K, assumption), 
 | REQ-TRV-003 | Partly or fully closed TRVs cause no fault and no lockout (the return temperature reaches the control software through an NTC with the same lag as the flow NTC). | test_trv.m |
 | REQ-TRV-004 | Without radiator flow the radiators give off only their stored heat: the room cools like an unheated house within 0.5 K. | test_trv.m |
 
+## Input validation and robustness of the C++ control software (IN)
+
+`boiler::App` validates its inputs before the control software runs (`sanitize`, `cpp/src/app.cpp`). The Simulink model gets only valid signals, so these requirements are checked in C++.
+
+| ID | Requirement | Test |
+|---|---|---|
+| REQ-IN-001 | User setpoints are limited: heating 25 ... 80 °C, hot water 35 ... 60 °C (scalding protection). | `cpp/tests/test_robustness.cpp` (SetpointsAreLimited) |
+| REQ-IN-002 | A non-finite (NaN, inf) or out-of-range safety flow temperature is a sensor fault: lockout with fault 2 after the debounce time. | `cpp/tests/test_robustness.cpp` (NaNSafetyTemperatureLocksOut) |
+| REQ-IN-003 | Every non-finite input takes its fail-safe value (temperature: sensor fault; flow, pressure, flame, fan speed: 0; STB: tripped); a broken control or hot water NTC stops the heat request of its loop (the safety NTC keeps supervising). | `cpp/tests/test_robustness.cpp` (BrokenControlSensorStopsTheRequest) |
+| REQ-IN-004 | Under random input sequences (1 000 000 samples, 5 fixed seeds; random walks, jumps, NaN, chattering switches) the safety rules hold in every sample: gas only in Ignition/Run, ignitor only in Ignition, all outputs off in Lockout, no gas with the STB tripped, pump on whenever the gas is open, power 0 or Qmin ... Qmax and only in Run, valid states, faults, modes, valve and pump commands, finite outputs. | `cpp/tests/test_robustness.cpp` (SafetyInvariantsUnderRandomInputs) |
+
+Boundary tests (same file): temperature limits are exclusive (exactly `Tstb` / `Tsmin` allowed), pressure band edges and start hysteresis, simultaneous STB and flame loss (STB wins), reset during the overrun.
+
 ## Burner interface (BR)
 
 Gas power Qgas = Qreq / etanom (etanom = 0.975), limited to Qgasmax = 24.6 kW. Heat power Qheat = eta(Tret) * Qgas with eta from a lookup over the return temperature (1.02 at 30 °C, 0.975 at 55 °C and 80 °C). Tolerance of the gas power check: 1 W.

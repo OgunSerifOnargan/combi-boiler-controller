@@ -109,7 +109,8 @@ Outputs BurnerSequence::step(const Inputs& in) {
     // during action of Operation, in the order of the chart label (the counters see the state of the
     // previous sample, and out_.pump is still the previous sample's command until it is updated below)
     if (in.Tflow > p_.Tstb && in.Tflow <= p_.Tsmax) nOT_ += 1; else nOT_ = 0;
-    if (in.Tflow < p_.Tsmin || in.Tflow > p_.Tsmax) nSR_ += 1; else nSR_ = 0;
+    // written as 'not inside' so that a NaN reading also counts as a sensor fault (every comparison with NaN is false)
+    if (!(in.Tflow >= p_.Tsmin && in.Tflow <= p_.Tsmax)) nSR_ += 1; else nSR_ = 0;
     // the fan must run while the gas is open or the burner is purging after the burn (Ignition, Run, PostPurge)
     const State s = state_;
     if ((s == State::Ignition || s == State::Run || s == State::PostPurge) && in.fanrpm < p_.rpmok) nFan_ += 1; else nFan_ = 0;
