@@ -395,6 +395,33 @@ cmake --build build-fw          # boiler_fw.elf, boiler_fw.bin
 | Overrun warning (C++ unit tests) | three no-flow events give warning 11, a 5 s period counts once, a 0.5 s dip is ignored, the burner still runs, the warning survives a lockout and reset |
 | Fault debounce (C++ unit tests) | a 0.5 s over-temperature or sensor glitch is ignored, a 1 s fault locks after 1 s |
 
+## Further optimisation: smaller code, cheaper microcontroller (not implemented)
+
+The firmware uses about 12.8 KB flash and 3.0 KB RAM on the STM32G474 (Cortex-M4F, 512 KB / 128 KB), so most of the chip is unused. In a product the controller board is a cost item, and the choice of the microcontroller is set mainly by the peripherals: 7 ADC channels, 2 counter/timer inputs (fan tach, flow turbine), 2 PWM outputs (fan, pump), 8 GPIO, one UART to the display board, a watchdog. Options, measured where stated, otherwise estimates:
+
+**Code**
+
+| Option | Effect | Effort / risk |
+|---|---|---|
+| `double` -> `float` through one type alias (`using real = float`) | the M4F FPU computes `float` in hardware (`double` is emulated in software today); smaller and faster on every core | the back-to-back test against the `double` Simulink model needs a tolerance; the deviation of the PI integrators and counters has to be measured |
+| Fixed-point arithmetic (Q15/Q16) | fastest and smallest on cores without FPU | large; in industry usually generated with Simulink Fixed-Point Designer rather than written by hand |
+| HAL by templates instead of virtual functions (static dispatch) | no vtables, no indirect calls | medium; the PC tests keep working with a template fake |
+| LTO, `-Os` tuning, no libm (`lround` replaced) | typically 10 ... 30 % less flash | small |
+| Worst-case execution time of the 1 ms / 10 ms / 100 ms tasks | measured numbers instead of the estimate below 1 % CPU | DWT cycle counter on the target; without a board only an estimate (e.g. QEMU) |
+
+**Hardware** (estimates; only the STM32G474 build is real)
+
+| Microcontroller family | Fit for this code | Notes |
+|---|---|---|
+| Cortex-M4F (STM32G474, today) | yes, unchanged | far larger than needed |
+| Cortex-M0+ (e.g. STM32G0, 64 KB / 8 ... 36 KB) | yes; best with `float` | same peripherals, much cheaper; only a new `TargetHal` |
+| PIC32 (32-bit MIPS, C++ with XC32) | yes, unchanged | only a new `TargetHal` |
+| dsPIC33 (16-bit with DSP, C only) | yes after a port to C | the DSP suits fixed-point PI controllers; common in appliances and motor control |
+| PIC18-Q (8-bit, up to 128 KB / 8 KB, C only) | yes after a port to C and `float` or fixed-point | RAM fits (about 3 KB today, about half with `float`); estimated 10 ... 20 % CPU load |
+| PIC16 (8-bit, up to 4 KB RAM) | not in practice | would need a fixed-point rewrite |
+
+The code is written for such a port: no heap, no exceptions, no RTTI, almost no templates (only `PulseRate`) and from the standard library only `clamp`, `lround` and `fill`, so a C port is mechanical (classes to structs and functions). A product would in addition need the start-up and periodic self-tests of the safety software (CPU, RAM, flash CRC, clock, often called "class B" tests); microcontroller vendors provide libraries for them. No compliance is claimed here.
+
 ## Known limitations
 
 - **Settling margin of REQ-CH-001:** the flow temperature is inside the +/-1 K band after 365.5 s against a limit of 400 s (margin about 35 s). The time includes the 6 s start sequence and a slow tail of the PI controller. The original "first time at 59.9 °C" criterion is not used: it was 929.7 s, because the sensor lag and quantisation make the reading touch 59.9 °C late. It is printed as information only.
