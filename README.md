@@ -163,7 +163,7 @@ Combi boilers have an eco button. **Comfort** keeps the boiler hot all day, so h
 
 ![Case study 1](docs/case_dhw_comfort.png)
 
-**Result:** comfort costs 11 % more gas than eco and saves about 4 L of water and 40 s of waiting a day. Eco + demand gives most of that saving for only 2 % more gas. For the distant bathroom the pipe dominates: no setting makes hot water arrive quickly there. On the way we found that letting the 3-way valve rest at the hot water side saves up to 30 % of the hot water gas.
+**Result:** comfort costs 11 % more gas than eco and saves about 4 L of water and 40 s of waiting a day. Eco + demand gives most of that saving (3 L, 27 s, counting the water of the demand pulses) for only 2 % more gas. For the distant bathroom the pipe dominates: no setting makes hot water arrive quickly there. On the way we found that letting the 3-way valve rest at the hot water side saves up to 30 % of the hot water gas.
 
 ### 2. Modulating pump: what happens over a whole winter day? *(energy)* · [details](docs/case_studies.md#cs2)
 
@@ -176,9 +176,10 @@ The house and the water start cold (10 °C, the boiler was off), outdoor 0 °C, 
 | heat-up to 20.5 °C | 3.9 h | 3.9 h | 4.1 h |
 | pump electricity, 12 h | 540 Wh | 142 Wh (−74 %) | 129 Wh (−76 %) |
 | gas, steady operation (last 4 h) | 16.54 kWh | 16.56 kWh | 16.56 kWh |
+| gas, whole 12 h | 54.62 kWh | 54.55 kWh | 54.55 kWh |
 | burner starts / pump starts | 1 / 1 | 1 / 1 | 1 / 1 |
 
-**Result:** the slower pumps use about 75 % less electricity with the same comfort and gas; the heat-up takes only minutes longer. To give the same heat with less water, the controller raises the flow temperature (66 ... 67 °C instead of 61 °C). The heat-up is limited by the radiators, not the burner: after the first minutes the burner needs only about 5 ... 6 kW. Pump power is modelled conservatively (3 W + 42 W × speed², assumption).
+**Result:** the slower pumps use about 75 % less electricity with the same comfort and gas (gas compared over equal time windows); the heat-up takes only minutes longer. To give the same heat with less water, the controller raises the flow temperature (66 ... 67 °C instead of 61 °C). The heat-up is limited by what the radiators give off at the highest flow temperature, not by the burner: after the first minutes it needs only about 5 ... 6 kW. Pump power is modelled conservatively (3 W + 42 W × speed², assumption).
 
 ### 3. Retuning the PI controllers *(performance)* · [details](docs/case_studies.md#cs3)
 
@@ -192,7 +193,7 @@ A model is never exact, and real boilers and houses differ from each other. We b
 
 ![Case study 4](docs/case_robustness.png)
 
-**Result:** the fastest gains from case study 3 overshoot on many virtual boilers, the old hand-tuned gains are too slow on six. A compromise was adopted: 18 of 24 boilers meet every limit, none is too slow. The remaining six are extreme corners (several values near ±30 % at once); a product would need adaptive gains or tighter tolerances for them.
+**Result:** the fastest gains from case study 3 overshoot on many virtual boilers, the old hand-tuned gains are too slow on six. A compromise was adopted: 18 of 24 boilers meet every limit, none is too slow; the price is a larger worst overshoot (1.3 K instead of 0.8 K). The remaining six are extreme corners (several values near ±30 % at once); a product would need adaptive gains or tighter tolerances for them.
 
 ### 5. Fewer burner starts at low load *(component life)* · [details](docs/case_studies.md#cs5)
 
@@ -200,7 +201,7 @@ Every burner start wears the ignition electrode, gas valve and fan. In spring an
 
 ![Case study 5](docs/case_cycling.png)
 
-**Result:** a longer anti-cycling time does nothing here, a wider hysteresis halves the starts, and a burner that can turn down further (1:20) removes the cycling completely. The first version of the modulating pump (case study 2) made it much worse: 416 starts a day, because at minimum flow the small water volume in the boiler reached the switch-off temperature within seconds. **Fixed:** the pump now runs at full speed while the burner is at its minimum power, so the radiators take the surplus heat. Starts fell to 112 a day, fewer than with a constant-speed pump.
+**Result:** a longer anti-cycling time does nothing here, a wider hysteresis halves the starts, and a burner that can turn down further (1:20) removes the cycling completely. The first version of the modulating pump (case study 2) made it much worse: 416 starts a day, because at minimum flow the small water volume in the boiler reached the switch-off temperature within seconds. **Fixed:** the pump now runs at full speed while the burner is at its minimum power, so the radiators take the surplus heat. Starts fell to 112 a day, the same as with a constant-speed pump (116; the difference is one start in the evaluated window).
 
 ## Firmware and hardware
 

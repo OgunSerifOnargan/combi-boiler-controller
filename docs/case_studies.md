@@ -20,11 +20,11 @@ Six simulation studies with the complete model. Every number comes from a script
 |---|---|---|---|
 | gas per day (hot water only) | 5.20 kWh (+11 %) | 4.69 kWh | 4.79 kWh (+2 %) |
 | waiting per day, tap near / far | 165 / 286 s | 207 / 313 s | 180 / 286 s |
-| water run off per day, near / far | 16.1 / 27.4 L | 20.3 / 30.7 L | 16.7 / 27.0 L |
+| water run off per day, near / far | 16.1 / 27.4 L | 20.3 / 30.7 L | 17.2 / 27.6 L (incl. 0.5 L of demand pulses) |
 | burner starts per day | 44 | 16 | 16 |
 
 **Findings.**
-- Comfort saves about 4 L of water and 40 s of waiting per day (tap near the boiler) for 11 % more gas and almost three times the burner starts. *Eco + demand* gets most of that (3.6 L, 27 s) for 2 % more gas: the preheat happens only when it is needed.
+- Comfort saves about 4 L of water and 40 s of waiting per day (tap near the boiler) for 11 % more gas and almost three times the burner starts. *Eco + demand* gets most of that (3.1 L, 27 s) for 2 % more gas: the preheat happens only when it is needed. The water of the demand pulses (2 s at 8 L/min before each shower, 0.5 L a day) is counted as run off; the minute between pulse and shower is not counted as waiting (the user chooses it).
 - The pipe dominates at a distant tap: with 2 L of pipe a short hand wash at 4 L/min never gets 40 °C within 30 s, whatever the setting. Comfort keeps only the boiler warm, not the pipe.
 - A design decision found on the way: the 3-way valve rests at DHW when no heating is wanted. Before, the valve went back to CH after every draw and the pump overrun pushed the hot primary water into the radiators: the same day cost 4.78 kWh in eco and 7.21 kWh in comfort, against 4.50 and 5.03 kWh with the DHW rest position (both measured with the gains before case study 3).
 - Also found: a preheat with a hot plate heat exchanger and cold primary water makes the return warmer than the flow, which the plausibility check took for a sensor fault (lockout). The check now runs only in CH mode (REQ-BS-031).
@@ -45,17 +45,18 @@ Six simulation studies with the complete model. Every number comes from a script
 |---|---|---|---|
 | heat-up to 20.5 °C | 3.87 h | 3.94 h | 4.05 h |
 | pump electricity during the heat-up | 174 Wh | 50 Wh | 52 Wh |
-| gas during the heat-up | 20.8 kWh | 21.0 kWh | 21.5 kWh |
+| gas in the first 4.05 h (same window for all) | 21.63 kWh | 21.50 kWh | 21.48 kWh |
 | pump electricity, steady (last 4 h) | 180 Wh | 45 Wh | 39 Wh |
 | gas, steady (last 4 h) | 16.54 kWh | 16.56 kWh | 16.56 kWh |
 | pump electricity, whole 12 h | 540 Wh | 142 Wh (−74 %) | 129 Wh (−76 %) |
+| gas, whole 12 h | 54.62 kWh | 54.55 kWh | 54.55 kWh |
 | burner starts / pump starts in 12 h | 1 / 1 | 1 / 1 | 1 / 1 |
 
 **Findings.**
-- The slower pumps save about 75 % of the pump electricity with the same comfort and gas in steady operation. The heat-up takes 4 ... 11 minutes longer and uses 1 ... 3 % more gas (not analysed further; the difference is small).
+- The slower pumps save about 75 % of the pump electricity with the same comfort and gas in steady operation. The heat-up takes 4 ... 11 minutes longer; the gas over the same time window is the same (−0.1 ... −0.7 %), over the whole 12 h too. (Gas is compared over equal windows: "until 20.5 °C" would give the slower heat-up a longer window and a false extra gas use.)
 - With less water the same heat needs a hotter flow: the room controller raises the flow temperature from 61 to 66 ... 67 °C. In this model the return stays at 57 °C because the radiator is one lumped node (case study 6); in a real radiator the return would be colder and the boiler would condense more.
-- The flow settles near 6 ... 7 L/min; the ΔT controller sits at its minimum speed (40 %, 6 L/min), so a lower minimum would save more (case study 6).
-- The heat-up is limited by the radiators, not by the burner: the burner starts at full power for a few minutes, then the flow temperature reaches about 73 °C and the burner needs only 5 ... 6 kW. In this cold winter case the burner never cycles and the pump runs continuously (one start each), so the speed rule has no effect on starts here; at low load it matters (case study 5).
+- The flow settles near 6 ... 7 L/min; the ΔT controller sits at its minimum speed (40 %, 6 L/min), so a lower minimum would save more (case study 6). During the heat-up the ΔT controller shows one small overshoot (speed 0.59 → 0.63 around minute 12) when the burner power falls and the radiators warm at the same time; it settles without oscillation.
+- The heat-up is limited by what the radiators can give off at the highest flow temperature (about 73 °C, limit `Tflowmax` 75 °C), not by the burner: the burner runs at full power for a few minutes only, then 5 ... 6 kW are enough. In this cold winter case the burner never cycles and the pump runs continuously (one start each), so the speed rule has no effect on starts here; at low load it matters (case study 5).
 
 **Correction of an earlier version.** The first version of this study ran with the heating curve at 10 °C and reported a return temperature 2.3 K lower and +0.43 % efficiency. The room ended cooler in that run: the lower flow delivered less heat, so the colder return was not a saving. That version also used power ~ speed³ for the pump.
 
@@ -95,7 +96,9 @@ Six simulation studies with the complete model. Every number comes from a script
 
 ![Robustness](case_robustness.png)
 
-Hot water with the optimised gains: time limit missed on 0 plants (present gains: 4), flow-step dip limit missed on 3 (present: 7), overshoot limit on 5 in both. No fault on any plant. **Finding:** no fixed gain set meets every limit on all 24 plants; the remaining misses are corner combinations (several parameters near ±30 % at once, e.g. a small heat exchanger with a slow sensor). A product would need adaptive or scheduled gains for such spreads, or tighter tolerances; this is listed under the limitations.
+**Trade-off of the adopted gains:** no plant is too slow any more, but the worst overshoot grows from 0.78 to 1.30 K (on a plant with several parameters near the ±30 % corners). The adopted set was chosen for the most plants within every limit; a product team might weigh overshoot higher.
+
+Hot water with the optimised gains (the adopted hot water gains 1270 / 230 are practically the optimised ones): time limit missed on 0 plants (present gains: 4), flow-step dip limit missed on 3 (present: 7), overshoot limit on 5 in both. No fault on any plant. **Finding:** no fixed gain set meets every limit on all 24 plants; the remaining misses are corner combinations (several parameters near ±30 % at once, e.g. a small heat exchanger with a slow sensor). A product would need adaptive or scheduled gains for such spreads, or tighter tolerances; this is listed under the limitations.
 
 <a id="cs5"></a>
 
@@ -103,7 +106,7 @@ Hot water with the optimised gains: time limit missed on 0 plants (present gains
 
 **Question.** Every burner start wears the ignition electrode, the gas valve and the fan, stresses the heat exchanger thermally and causes a short emission peak. At low load (spring, autumn) the house needs less than the minimum burner power, so the burner must cycle. Which setting reduces the starts, and what does it cost?
 
-**Method.** Heating curve, outdoor 14 °C, house loss about 1.3 kW against `Qmin` = 2.4 kW; 8 h simulated, the last 6 h evaluated and scaled to a day. One setting changed at a time, then a combination. Durability as "years until 250 000 ignition cycles at 200 such days per year"; both numbers are assumptions for illustration, real ratings come from the component supplier.
+**Method.** Heating curve, outdoor 14 °C, house loss about 1.3 kW against `Qmin` = 2.4 kW; 8 h simulated, the last 6 h evaluated and scaled to a day (one start in the window counts as 4 per day, so differences of 4 are within one start). One setting changed at a time, then a combination. Durability as "years until 250 000 ignition cycles at 200 such days per year"; both numbers are assumptions for illustration, real ratings come from the component supplier.
 
 ![Burner starts at low load](case_cycling.png)
 
@@ -122,7 +125,7 @@ Hot water with the optimised gains: time limit missed on 0 plants (present gains
 - The anti-cycling time does nothing here: each off period already lasts about 6 minutes, longer than even 300 s. It only helps when the off times are short (narrow hysteresis, small water volume).
 - A wider hysteresis halves the starts but widens the flow temperature swing from 6 to 10 K; the heavy house hides that (the room range hardly changes).
 - The real lever is the burner turndown: with 1:20 the burner modulates down to the load and does not cycle at all.
-- The first version of the modulating pump made cycling much worse (416 starts, 3 years to the assumed ignition rating): the burner at minimum power gives more heat than the house needs, and at minimum flow the small water volume in the boiler reached the switch-off temperature within seconds. Its lower gas (28.1 kWh) only came from a cooler room. **Fix (REQ-PM-006):** while the burner runs at minimum power the pump runs at full speed, so the radiators take the surplus and the burn lasts longer. Result: 112 starts, fewer than at constant full speed (116), with the same comfort and gas. The pump still slows down when the burner modulates and when it is off (case study 6).
+- The first version of the modulating pump made cycling much worse (416 starts, 3 years to the assumed ignition rating): the burner at minimum power gives more heat than the house needs, and at minimum flow the small water volume in the boiler reached the switch-off temperature within seconds. Its lower gas (28.1 kWh) only came from a cooler room. **Fix (REQ-PM-006):** while the burner runs at minimum power the pump runs at full speed, so the radiators take the surplus and the burn lasts longer. Result: 112 starts, the same as at constant full speed (116; one start in the evaluated 6 h counts as 4 per day, so the difference is within one start), with the same comfort and gas. The pump still slows down when the burner modulates and when it is off (case study 6).
 - Hot water comfort mode is the other big source of starts (case study 1: 44 against 16 per day).
 
 <a id="cs6"></a>
@@ -149,8 +152,8 @@ Hot water with the optimised gains: time limit missed on 0 plants (present gains
 | **ΔT 10 K, minimum speed 30 %** | **644** | **219** | +0.3 / +0.2 % | 112 |
 
 **Findings.**
-- In winter every modulating rule except ΔT 5 K cuts the pump electricity by 75 ... 80 % (1080 → 219 ... 272 Wh/day, about 170 kWh over a heating season of 200 days, assumption). In spring the saving is about 40 %: while the burner is on it runs at minimum power, so the low-load rule keeps the pump at full speed. The size of the saving depends mostly on the pump power model (with the ideal speed³ law it would be 94 %); the order of the rules does not.
+- In winter every modulating rule except ΔT 5 K cuts the pump electricity by 75 ... 80 % (1080 → 219 ... 272 Wh/day). Over a heating season of 200 days (assumption) that is about 90 kWh if every day were like the spring day and about 170 kWh if every day were like the winter day. In spring the saving is about 40 %: while the burner is on it runs at minimum power, so the low-load rule keeps the pump at full speed. The size of the saving depends mostly on the pump power model (with the ideal speed³ law it would be 94 %); the order of the rules does not.
 - ΔT 5 K is too small a target in winter: the difference is reached only at high flow. Targets of 10 ... 15 K give the same result: the speed then sits at its minimum, which becomes the real limit (30 % instead of 40 % saves a further 14 ... 36 Wh/day). How low it may go depends on the flow switch and on the radiators that must still get water; 30 % is an assumption.
-- Comfort and burner starts are unchanged. Gas changes by at most +1.2 % (spring, ΔT 10 K, about 0.4 kWh/day), of the same order as the electricity saved; the starts in that window differ by one or two, which changes the gas a little, so a part of this is the evaluation window and not the rule.
+- Comfort and burner starts are unchanged (112 ... 120 starts: one start in the evaluated 6 h counts as 4 per day). Gas changes by at most +1.2 % (spring, ΔT 10 K, about 0.4 kWh/day), of the same order as the electricity saved; the starts in that window differ by one or two, which changes the gas a little, so a part of this is the evaluation window and not the rule.
 - **The return temperature does not change** (57.1 °C in winter for every rule), so there is no extra condensing gain. This is a limit of the model, not a physical result: the radiator is one lumped node and the return equals its temperature, which is set by the heat the radiator must give off. In a real radiator the water cools along the way, and at lower flow it leaves colder. A radiator model with several segments (like the pipe to the tap) would show this; it is listed as further work.
 - Recommended setting: ΔT 10 K with the lowest minimum speed the hydraulics allow. The model default stays at full speed (`pumpmod` = 0) so that all other tests keep their reference; in a product the speed rule is an installer setting.

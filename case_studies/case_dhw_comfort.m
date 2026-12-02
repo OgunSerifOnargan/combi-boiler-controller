@@ -62,6 +62,9 @@ for k = 1:3
         if isempty(i), w = t1 - t0; else, w = tT(i) - t0; end
         K.wait(k, d, j) = w;
         K.waste(k, d, j) = f / 60 * w;
+        if modes{k, 2} == 2 && strcmp(draws{d, 4}, 'shower')
+            K.waste(k, d, j) = K.waste(k, d, j) + 8 * 2 / 60;   % the 2 s demand pulse at 8 L/min is water run off too
+        end
     end
     K.gas(k, j) = trapz(tq, q) / 3.6e6;
     K.starts(k, j) = sum(diff(double(q > 0)) == 1);
