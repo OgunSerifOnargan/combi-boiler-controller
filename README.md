@@ -83,6 +83,8 @@ A combi boiler has one burner and one primary heat exchanger. A motorised 3-way 
 - `Valve`: the command `vcmd` (Step block `vcmd_step`, later from the mode manager) passes a rate limiter, so the valve needs `tvalve` = 6 s from one end to the other (assumption). While it moves, the flow is split.
 - `Tap`: tap flow `ftap` in L/min (open at `ttapon`, closed at `ttapoff`, `ftapset` = 10 L/min).
 - Plant: radiator branch `Qch = pump (1 - v) mdot cp (Tf - Tr)`; plate heat exchanger `Qphe = pump v Gphe (Tf - Tdhw)` with `Gphe` = 900 W/K (assumption, below `mdot cp` = 1046 W/K); primary node `Chx dTf/dt = Qheat - Qch - Qphe`; tap water node `Cdhw dTdhw/dt = Qphe - ftap cp/60 (Tdhw - Tin)`.
+![Plant](docs/plant.png)
+
 - Structure inside `Plant`: four subsystems that match the physical parts, `PrimaryHX` (node `Tf`), `HeatingCircuit` (radiator branch and node `Tr`), `PlateHX` (plate heat exchanger and node `Tdhw`) and `ReturnMix` (boiler return).
 - Return temperature to the boiler (chart and burner efficiency): mix of the radiator return and the primary outlet of the plate heat exchanger, `Tpo = Tf - Gphe/(mdot cp) (Tf - Tdhw)`, `Tret = Tr + v (Tpo - Tr)`.
 - With the default `vcmd` = 0 the model behaves exactly as before (all older tests unchanged). The hot water controller and the valve logic are not in `isitici.slx` yet: they come with the mode manager. Until then `dhwplant.slx` keeps the hot water controller.
@@ -101,7 +103,9 @@ Gas power `Qgas = Qreq / etanom` limited to `0 ... Qgasmax` (24.6 kW), with `eta
 
 ### Burner sequence and protection (`BurnerSequence`, Stateflow)
 
-![Burner sequence chart](docs/burner_sequence.png)
+![Burner sequence chart](docs/burner_sequence.svg)
+
+The picture above is the design view; the actual Stateflow chart with all labels is in `docs/burner_sequence_chart.png`.
 
 The picture is the design diagram of the chart (drawn from the implemented states and transitions; the Stateflow editor itself needs a Stateflow licence to open). The chart runs at Ts = 0.1 s, uses temporal logic (`after(n, sec)`) and has these states:
 
@@ -249,7 +253,7 @@ Scope and limits of the C++ part:
 - **Simplified flame model:** the flame appears one sample (0.1 s) after the gas command and goes out one sample after the gas is closed, the flame sensor is ideal. No valve opening and closing time and no ignition delay. No valve feedback, valve proving (leak test) or gas pressure switch: these are usually found on larger burners and are not expected in a domestic combi boiler (see `docs/hardware_interface.md`), so a missing flame is the only evidence that the valve or the ignitor failed. The fan model is simple (first order, stuck fan only, no tach quantisation).
 - **Not implemented:** frost protection, user shift on the heating curve, mode manager, rate limiter on the power request.
 - **C++ port covers the burner sequence and the burner gas calculation only;** the PI controller is not ported yet.
-- **Stateflow trial:** the chart was built with a trial licence; the picture in `docs/burner_sequence.png` is the design diagram of the chart.
+- **Stateflow trial:** the chart was built with a trial licence; `docs/burner_sequence.svg` is the design diagram of the chart, `docs/burner_sequence_chart.png` the printed chart.
 - Robustness against +/-30 % radiator parameters is not verified yet (only +30 % `UAh` of the house is, in `test_room.m`).
 - **Hot water in `isitici.slx` is driven by test inputs:** the valve command and the tap are Step blocks; there is no hot water controller, valve logic or DHW priority in `isitici.slx` yet (mode manager). The plate heat exchanger is a single node with a constant transfer coefficient `Gphe` (no flow dependence, no scaling); the pipe to the tap and its dead volume are not modelled.
 - DHW: no flow sensor error or noise model, no transport delay, no preheat mode. The PI is tuned for 8 L/min; at very low flow the cold-start overshoot reaches about 3 K (gain scheduling is planned).

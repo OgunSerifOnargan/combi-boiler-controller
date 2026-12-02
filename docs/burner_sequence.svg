@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="700" viewBox="0 0 1400 700" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b03030"/></marker>
+  </defs>
+  <rect width="1400" height="700" fill="#ffffff"/>
+  <text x="700" y="26" text-anchor="middle" font-size="17" font-weight="bold" fill="#222">BurnerSequence (Stateflow, Ts = 0.1 s): safety layer of the burner</text>
+
+  <!-- Operation superstate -->
+  <rect x="20" y="44" width="1360" height="270" rx="14" fill="#f7f9fc" stroke="#4a6fa5" stroke-dasharray="7 5" stroke-width="1.5"/>
+  <text x="34" y="64" font-weight="bold" fill="#2c4a75">Operation</text>
+  <text x="112" y="64" fill="#2c4a75">entry: fault = 0, counters reset, pump off · during: fault checks (debounced 1 s), pressure hysteresis, flow checks, pump and overrun</text>
+
+  <!-- states -->
+  <g stroke="#4a6fa5" stroke-width="1.5" fill="#eaf0fa">
+    <rect x="40"  y="150" width="150" height="86" rx="10"/>
+    <rect x="240" y="150" width="150" height="86" rx="10"/>
+    <rect x="440" y="150" width="170" height="86" rx="10"/>
+    <rect x="910" y="150" width="170" height="86" rx="10"/>
+    <rect x="1140" y="150" width="210" height="86" rx="10"/>
+  </g>
+  <rect x="660" y="140" width="210" height="106" rx="10" fill="#e3f3e3" stroke="#3a8a3a" stroke-width="1.5"/>
+  <g text-anchor="middle" fill="#222">
+    <text x="115" y="176" font-weight="bold">Idle (0)</text><text x="115" y="196">fan, gas, ignitor off</text><text x="115" y="214">pump on if chen</text>
+    <text x="315" y="176" font-weight="bold">PrePurge (1)</text><text x="315" y="196">fan on, gas closed</text><text x="315" y="214">5 s</text>
+    <text x="525" y="176" font-weight="bold">Ignition (2)</text><text x="525" y="196">gas + ignitor on</text><text x="525" y="214">ntry = ntry + 1</text>
+    <text x="765" y="166" font-weight="bold">Run (3)</text><text x="765" y="186">Qout = Qreq, Qmin ... Qmax</text><text x="765" y="204">Tflow &gt; Tlimit: derate</text><text x="765" y="222">Tflow - Tret &gt; dTmax: Qmin</text>
+    <text x="995" y="176" font-weight="bold">PostPurge (4)</text><text x="995" y="196">gas closed, fan on</text><text x="995" y="214">10 s</text>
+    <text x="1245" y="176" font-weight="bold">Wait (5)</text><text x="1245" y="196">anti-cycling hold</text><text x="1245" y="214">tminoff = 60 s</text>
+  </g>
+
+  <!-- normal transitions -->
+  <g stroke="#444" stroke-width="1.4" fill="none" marker-end="url(#a)">
+    <path d="M190,193 L238,193"/>
+    <path d="M390,205 L438,205"/>
+    <path d="M610,205 L658,205"/>
+    <path d="M870,205 L908,205"/>
+    <path d="M1080,193 L1138,193"/>
+    <path d="M440,168 C420,130 410,130 392,168"/>
+    <path d="M1245,150 C1245,80 115,80 115,148"/>
+  </g>
+  <g font-size="11.5" fill="#333" text-anchor="middle">
+    <text x="214" y="128">Qreq &gt; 0</text><text x="214" y="142">and pressure ok</text>
+    <text x="414" y="232">after 5 s, fan</text><text x="414" y="246">at speed, no flame</text>
+    <text x="634" y="262">flame ok</text><text x="634" y="276">after 1 s</text>
+    <text x="889" y="262">Qreq &lt;= 0 after</text><text x="889" y="276">tminon, or pressure</text>
+    <text x="1109" y="140">after 10 s</text>
+    <text x="415" y="136">no flame after 3 s, ntry &lt; 3: retry</text>
+    <text x="800" y="118">after tminoff</text>
+  </g>
+
+  <!-- Lockout -->
+  <rect x="1000" y="420" width="350" height="100" rx="10" fill="#fbe5e5" stroke="#b03030" stroke-width="1.6"/>
+  <g text-anchor="middle" fill="#222">
+    <text x="1175" y="446" font-weight="bold">Lockout (6)</text>
+    <text x="1175" y="466">gas, fan, ignitor off · fault code latched</text>
+    <text x="1175" y="486">pump overrun 60 ... 120 s (ends at Tflow - Tret &lt; 3 K;</text>
+    <text x="1175" y="504">full 120 s after fault 1, 2, 8, 9)</text>
+      </g>
+  <g stroke="#b03030" stroke-width="1.5" fill="none" marker-end="url(#r)">
+    <path d="M525,236 C540,380 800,470 998,470"/>
+    <path d="M800,246 C840,330 950,380 1040,418"/>
+    <path d="M1300,314 L1300,418"/>
+  </g>
+  <path d="M1060,520 L1060,675 L460,675 L460,330 L150,330 L150,238" stroke="#555" stroke-width="1.4" fill="none" stroke-dasharray="6 4" marker-end="url(#a)"/>
+  <g font-size="11.5" text-anchor="middle">
+    <text x="800" y="494" fill="#b03030">no flame, 3rd attempt: fault 3</text>
+    <text x="865" y="352" fill="#b03030" text-anchor="end">flame lost: fault 4</text>
+    <text x="1310" y="356" fill="#b03030" text-anchor="start">from any</text>
+    <text x="1310" y="372" fill="#b03030" text-anchor="start">state in</text>
+    <text x="1310" y="388" fill="#b03030" text-anchor="start">Operation</text>
+    <text x="760" y="668" fill="#444">reset (rising edge, max 3 since power-up, STB closed)</text>
+  </g>
+
+  <!-- fault table -->
+  <rect x="40" y="350" width="400" height="290" rx="8" fill="#fffbea" stroke="#b8952a"/>
+  <text x="56" y="372" font-weight="bold" fill="#222">Fault codes (checked every sample, debounced 1 s)</text>
+  <g fill="#222" font-size="12.5">
+    <text x="56" y="396">1  over-temperature (Tflow &gt; Tstb)</text>
+    <text x="56" y="416">2  flow sensor out of range (open / short circuit)</text>
+    <text x="56" y="436">3  ignition failure after 3 attempts</text>
+    <text x="56" y="456">4  flame lost while burning</text>
+    <text x="56" y="476">5  false flame (flame signal with gas closed)</text>
+    <text x="56" y="496">6  fan not at speed (purge, ignition, run)</text>
+    <text x="56" y="516">8  hardware limiter STB open (immediate)</text>
+    <text x="56" y="536">9  plausibility: Tflow &lt; Tret - 5 K in Run</text>
+    <text x="56" y="556">10 no circulation (pump on, no flow feedback)</text>
+    <text x="56" y="584" fill="#555">no lockout:</text>
+    <text x="56" y="604">7  water pressure out of 0.5 ... 2.8 bar (auto-clears)</text>
+    <text x="56" y="624">11 warning: 3 no-flow events during the overrun</text>
+  </g>
+</svg>
