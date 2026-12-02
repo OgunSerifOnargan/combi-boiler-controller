@@ -60,8 +60,8 @@
   <!-- HAL -->
   <g stroke="#555" stroke-width="1.5" fill="none" marker-end="url(#a)"><path d="M467,444 L467,466"/></g>
   <rect x="20" y="468" width="900" height="56" rx="10" fill="#f7f7f7" stroke="#888" stroke-dasharray="6 4"/>
-  <text x="34" y="490" font-weight="bold" fill="#444">Hardware abstraction (C++)</text>
-  <text x="34" y="510" font-size="12.5" fill="#333">hal.hpp interface (ADC, pins, PWM, tach, time) + SimHal fake for tests · signal layer (NTC table, pulse counting, PWM) planned</text>
+  <text x="34" y="490" font-weight="bold" fill="#444">Signal layer and HAL (C++, BoilerController)</text>
+  <text x="34" y="510" font-size="12.5" fill="#333">signal layer (NTC table, pressure, debounce, pulse rates, fan speed PI) · Hal: TargetHal STM32G474 / SimHal (PC) · 1 ms tick</text>
 
   <!-- plant -->
   <g stroke="#555" stroke-width="1.5" fill="none" marker-end="url(#a)"><path d="M467,524 L467,546"/></g>

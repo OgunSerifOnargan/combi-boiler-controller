@@ -14,7 +14,8 @@ the model. Built by hand as a learning and portfolio project; the scope is the c
 - **A plant that behaves like a boiler:** burner with 1:10 modulation and condensing efficiency, primary heat exchanger, 3-way diverter valve with travel time, radiators and a house with a 2 h time constant, plate heat exchanger for hot water, NTC sensor lag and ADC resolution.
 - **Requirements first:** 67 requirements with IDs (`requirements/REQUIREMENTS.md`), each with a MIL test that prints PASS/FAIL. Faults (flame loss, fan stop, STB, low pressure, pump failure, sensor errors) are injected and the reaction is measured.
 - **C++17 port of the whole control software** (`boiler::App`: application and safety layer; no dynamic memory, no exceptions, `-Werror`), GoogleTest unit tests and **back-to-back tests** against Simulink: 24 burner sequence scenarios (65 424 samples) and 14 scenarios of the whole control software (104 214 samples), every output identical. CI with a release and an ASan/UBSan build.
-- **Hardware awareness:** hardware abstraction interface with a fake for tests, signal table and an FMEA-lite with 28 failure modes, including what is *not* detected (`docs/hardware_interface.md`).
+- **Ready for a microcontroller:** signal layer (NTC table, pressure sensor, debounce, pulse counting, fan speed control), 1 ms / 10 ms / 100 ms scheduling, watchdog, and a register-level HAL for an STM32G474; CI builds the firmware image (12.8 KB flash) from the same sources as the PC tests. Software-in-the-loop tests run the whole chain on the PC.
+- **Hardware awareness:** signal table, reference pin map and an FMEA-lite with 28 failure modes, including what is *not* detected (`docs/hardware_interface.md`).
 - **Honest about limits:** values that are not from a datasheet are marked as assumptions; known limitations are listed at the end.
 
 Tools: MATLAB/Simulink/Stateflow R2026b, C++17, CMake, GoogleTest, GitHub Actions.
@@ -209,8 +210,24 @@ If the model is changed, run `export_ref.m` and `export_app_ref.m` again, adapt 
 Scope and limits of the C++ part:
 
 - The whole control software is ported; the plant stays a simulation model. The burner gas calculation (`burner.hpp`) is a plant-side helper.
-- The code is checked on a PC (Linux and macOS), not on a microcontroller. The inputs and outputs of `step()` are plain numbers. `cpp/include/hal.hpp` defines the hardware abstraction interface (ADC, pins, PWM, tach, time) and `cpp/sim/sim_hal.hpp` a fake implementation for tests; the application is not connected to it yet and there is no driver layer for a real microcontroller. See `docs/hardware_interface.md`.
+- The code is tested on a PC (Linux and macOS) and cross-compiled for the STM32G474 in CI; it has not run on a real board. The inputs and outputs of `step()` are plain numbers. `cpp/include/hal.hpp` defines the hardware abstraction interface (ADC, pins, PWM, tach, time) and `cpp/sim/sim_hal.hpp` a fake implementation for tests; the application is not connected to it yet and there is no driver layer for a real microcontroller. See `docs/hardware_interface.md`.
 - The reference data comes from this model; it proves that the C++ code behaves like the chart, not that the chart is right. That is the job of the requirement tests above.
+
+## Firmware for a microcontroller (STM32G474)
+
+The control software runs unchanged on a Cortex-M4F. `cpp/target/stm32g474` holds the target-specific part only: a
+register-level HAL (`target_hal.cpp`, no vendor library), the reset handler and vector table in C++ (`startup.cpp`),
+the linker script and `main.cpp`, which runs `BoilerController::tick()` on every SysTick (1 ms). The signal layer
+(`signal_layer.hpp`) converts NTC and pressure readings (with open/short and broken-wire detection), debounces the
+inputs, measures the fan speed and the hot water flow from pulse counters and controls the premix fan speed.
+CI builds the image with `arm-none-eabi-gcc` (`-Os -fno-exceptions -fno-rtti -Werror`): about 12.8 KB flash and
+3.0 KB RAM. The pin map and the register values follow the reference manual but are not verified on a real board.
+See `docs/hardware_interface.md`.
+
+```
+cmake -S cpp/target/stm32g474 -B build-fw -DCMAKE_TOOLCHAIN_FILE=cpp/target/stm32g474/arm-none-eabi.cmake
+cmake --build build-fw          # boiler_fw.elf, boiler_fw.bin
+```
 
 ## Test results (current, all PASS)
 

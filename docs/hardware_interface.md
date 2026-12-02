@@ -6,22 +6,47 @@ This document describes how the control software in this repository would sit on
 
 ```
  +---------------------------------------------------------------+
- |  Application software (this repository)                       |
- |  setpoint, PI controller, burner sequence, protection         |
- |  works in physical units: degC, W, L/min, 0/1 commands        |
+ |  Control software  boiler::App (cpp/include/app.hpp)          |
+ |  setpoint, CH/DHW PI, demand, mode manager, burner sequence   |
+ |  works in physical units: degC, W, L/min, bar, 0/1 commands   |
  +------------------------------+--------------------------------+
-                                |  signal interface (Inputs / Outputs structs)
+                                |  AppInputs / AppOutputs (every 100 ms)
  +------------------------------+--------------------------------+
- |  Hardware abstraction / drivers (not in this repository)      |
- |  ADC + NTC linearisation, GPIO, PWM/fan driver, tach capture, |
- |  flame signal conditioning, valve driver, watchdog, buses     |
+ |  Signal layer  (cpp/include/signal_layer.hpp)                 |
+ |  NTC table + open/short detection, pressure + broken wire,    |
+ |  debounce, pulse rates (tach, flow turbine), fan speed PI     |
+ +------------------------------+--------------------------------+
+                                |  Hal interface (cpp/include/hal.hpp)
+ +------------------------------+--------------------------------+
+ |  HAL: TargetHal (STM32G474 registers) or SimHal (PC tests)    |
  +------------------------------+--------------------------------+
  |  Hardware: NTCs, flame electrode, gas valve, fan, ignitor,    |
- |  pump, pressure switch, flow sensor, user interface           |
+ |  pump, 3-way valve, pressure sensor, flow switch, turbine     |
  +---------------------------------------------------------------+
 ```
 
-The C++ class `boiler::BurnerSequence` has no hardware access. It only sees `Inputs{Qreq, Tflow, Tret, flameok, rst, fanrpm, pwater, stb, flowfb, pumpreq, dhwmode}` and returns `Outputs{Qout, fan, gas, ignitor, fault, stateid, pump}` once per call to `step()` (0.1 s). The driver layer converts raw values into these signals and the outputs into pin levels. This keeps the logic testable on a PC (unit tests, back-to-back with Simulink) and the hardware dependent code small.
+`boiler::BoilerController` (`cpp/include/boiler_controller.hpp`) ties the layers together and is driven by a 1 ms tick:
+every 10 ms the I/O task (ADC averaging over 4 samples, debounce, pulse rates over 0.5 s, fan speed control), every 100 ms
+the application task (`App::step`, then the digital outputs), and the watchdog kick at the end of every tick. All outputs are
+switched off in the constructor. The same classes run on the PC (software-in-the-loop tests with `SimHal`,
+`cpp/tests/test_signal_layer.cpp`) and on the STM32G474 (`cpp/target/stm32g474`), without changes.
+
+### Reference board (STM32G474, assumption)
+
+| Function | Pin / peripheral |
+|---|---|
+| Flow NTC (control), flow NTC (safety), return, hot water, outdoor, room NTC | PA0, PA1, PA2, PA3 (ADC1 IN1 ... IN4), PB0 (IN15), PB1 (IN12) |
+| Water pressure sensor | PB11 (ADC1 IN14) |
+| Flame, reset button, STB contact open, flow switch | PC0, PC1, PC2, PC3 (inputs) |
+| Gas valve, ignitor, pump, 3-way valve to DHW | PB4, PB5, PB6, PB7 (push-pull outputs, low after reset) |
+| Fan PWM 25 kHz | PA6, TIM3_CH1 |
+| Fan tachometer, hot water flow turbine | PA5 TIM2_ETR (32 bit counter), PB3 TIM4_ETR (16 bit, extended in software) |
+| Clock, tick, watchdog | HSI16 (16 MHz, no PLL), SysTick 1 ms, IWDG about 0.5 s |
+
+Pin functions and register values are taken from RM0440 but are **not verified on hardware** (no board in this project);
+a real board needs its own pin map, the alternate function numbers checked against the datasheet, and the display
+board protocol (the panel settings are an interface method without a bus driver here). Firmware size (CI build,
+`arm-none-eabi-gcc` 13.2, `-Os`): about 12.8 KB flash and 3.0 KB RAM.
 
 ## 2. Signals
 
