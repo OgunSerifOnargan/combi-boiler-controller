@@ -24,7 +24,10 @@ void Default_Handler() noexcept {
 
 [[noreturn]] void Reset_Handler() {
     // copy initialised data from flash to RAM, zero the .bss section
+    // _sdata/_edata and _sbss/_ebss are bounds of the same RAM section from the linker script
+    // cppcheck-suppress comparePointers
     for (uint32_t *src = &_sidata, *dst = &_sdata; dst < &_edata;) *dst++ = *src++;
+    // cppcheck-suppress comparePointers
     for (uint32_t* dst = &_sbss; dst < &_ebss;) *dst++ = 0;
     // enable the FPU (CP10 and CP11 full access) before any floating point instruction
     *reinterpret_cast<volatile uint32_t*>(0xE000ED88u) |= (0xFu << 20);
