@@ -38,6 +38,7 @@ AppParams toParams(const std::map<std::string, double>& m) {
     c.Kpch = m.at("Kpch"); c.Kich = m.at("Kich"); c.Ktch = m.at("Ktch"); c.Honch = m.at("Honch"); c.Hoffch = m.at("Hoffch");
     c.Kpdhw = m.at("Kpdhw"); c.Kidhw = m.at("Kidhw"); c.Ktdhw = m.at("Ktdhw"); c.Hon = m.at("Hon"); c.Hoff = m.at("Hoff");
     c.flowon = m.at("flowon"); c.flowoff = m.at("flowoff"); c.ffon = m.at("ffon"); c.cpw = m.at("cpw"); c.Tin = m.at("Tin");
+    if (m.count("pumpmod")) { c.pumpmod = static_cast<int>(m.at("pumpmod")); c.pmin = m.at("pmin"); }
     c.Tsumoff = m.at("Tsumoff"); c.Tsumon = m.at("Tsumon"); c.dTthoff = m.at("dTthoff"); c.dTthon = m.at("dTthon");
 
     ModeParams& mp = a.mode;
@@ -80,10 +81,11 @@ void compare(const std::string& name) {
         in.pwater = get("pwater"); in.stb = get("stb"); in.flowfb = get("flowfb"); in.rst = get("rst");
         const AppOutputs o = app.step(in);
         maxdQ = std::max(maxdQ, std::fabs(o.mode.Qreq - get("Qreq")));
+        const bool spdOk = col.count("pumpspd") == 0 || near(o.pumpspd, get("pumpspd"), 1e-9);
         const bool ok = near(o.mode.Qreq, get("Qreq"), 1e-6) && near(o.Qdhw, get("Qdhw"), 1e-6) &&
                         near(o.seq.Qout, get("Qout"), 1e-6) && o.mode.vcmd == get("vcmd") && o.mode.mode == get("mode") &&
                         o.seq.fan == get("fan") && o.seq.gas == get("gas") && o.seq.pump == get("pump") &&
-                        o.seq.fault == static_cast<int>(get("fault")) && o.seq.stateid == static_cast<int>(get("stateid"));
+                        o.seq.fault == static_cast<int>(get("fault")) && o.seq.stateid == static_cast<int>(get("stateid")) && spdOk;
         if (!ok && ++mismatches <= 5) {
             ADD_FAILURE() << name << ": mismatch at t = " << get("time") << " s: mode " << o.mode.mode << " vs " << get("mode")
                           << ", Qreq " << o.mode.Qreq << " vs " << get("Qreq") << ", Qdhw " << o.Qdhw << " vs " << get("Qdhw")
@@ -112,3 +114,4 @@ TEST(AppBackToBack, RoomThermostat) { compare("room"); }
 TEST(AppBackToBack, FrostProtection) { compare("frost"); }
 TEST(AppBackToBack, AntiSeizing)   { compare("antiseize"); }
 TEST(AppBackToBack, FlameLoss)     { compare("flameloss"); }
+TEST(AppBackToBack, ModulatingPump) { compare("pumpmod"); }

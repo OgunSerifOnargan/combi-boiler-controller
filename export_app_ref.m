@@ -42,7 +42,7 @@ cleanup = onCleanup(@() local_cleanup(tmpLines, tmpBlocks));
 % parameters of the control software (arrays are written as name1, name2, ...)
 pnames = {'Tsch','Qmin','Qmax','hcmode','Tflowmin','Tflowmax','hcx','hcy','Troomset','Kpr','Kir','Ktr','Tsr', ...
           'Kpch','Kich','Ktch','Honch','Hoffch','Kpdhw','Kidhw','Ktdhw','Hon','Hoff','flowon','flowoff','ffon','cpw','Tin', ...
-          'Tsumoff','Tsumon','dTthoff','dTthon','pumpctl','Tfron','Tfroff','tas','tasrun', ...
+          'Tsumoff','Tsumon','dTthoff','dTthon','pumpctl','pumpmod','pmin','Tfron','Tfroff','tas','tasrun', ...
           'tprepurge','tflame','tignsafety','nmax','tpostpurge','tminoff','tminon','Tstb','Tlimit','dTmax','Tsmin','Tsmax', ...
           'ndeb','nrstmax','rpmok','pstopmin','pstartmin','pstopmax','pstartmax','dTpl','tpumpoverrun','tpomin','dTpo','nflowwarn'};
 
@@ -62,6 +62,7 @@ sc = {
   'frost',      'chen=0; chenend=0; dhwen=0; dhwenend=0; Tamb=3; Toutdoor=-10; Toutamp=0;',      600
   'antiseize',  'chen=0; chenend=0; tas=300; nas=round(tas/Tsch);',                              700
   'flameloss',  'tflamefail=300;',                                                                420
+  'pumpmod',    'pumpmod=1; tsetinit=35; tsetfinal=35; ttapon=600; ttapoff=700;',                 900
 };
 
 try

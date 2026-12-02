@@ -12,6 +12,7 @@ BoilerController::BoilerController(Hal& hal, const AppParams& app, const BoardPa
     hal_.writePin(DigitalOut::Pump, false);
     hal_.writePin(DigitalOut::ValveDhw, false);
     hal_.setPwm(PwmChannel::Fan, 0);
+    hal_.setPwm(PwmChannel::Pump, 0);
 }
 
 double BoilerController::adc(AdcChannel ch) const {
@@ -81,6 +82,7 @@ void BoilerController::appTask() {
     hal_.writePin(DigitalOut::GasValve, out_.seq.gas > 0);
     hal_.writePin(DigitalOut::Ignitor, out_.seq.ignitor > 0);
     hal_.writePin(DigitalOut::Pump, out_.seq.pump > 0);
+    hal_.setPwm(PwmChannel::Pump, static_cast<uint16_t>(out_.pumpspd * 1000.0 + 0.5));
     hal_.writePin(DigitalOut::ValveDhw, out_.mode.vcmd >= 0.5);
 }
 

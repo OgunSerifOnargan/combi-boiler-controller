@@ -5,7 +5,7 @@
 //         PB0 IN15 outdoor NTC, PB1 IN12 room NTC, PB11 IN14 water pressure
 //   in    PC0 flame, PC1 reset button, PC2 STB contact open, PC3 flow switch
 //   out   PB4 gas valve, PB5 ignitor, PB6 pump, PB7 3-way valve to DHW
-//   PWM   PA6 TIM3_CH1 fan, 25 kHz
+//   PWM   PA6 TIM3_CH1 fan, PA7 TIM3_CH2 pump speed, 25 kHz
 //   count PA5 TIM2_ETR fan tach (32 bit), PB3 TIM4_ETR DHW flow turbine (16 bit, extended in software)
 // Clock: HSI16 after reset (16 MHz), no PLL. SysTick 1 ms. Independent watchdog about 0.5 s.
 #pragma once

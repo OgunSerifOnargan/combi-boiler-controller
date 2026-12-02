@@ -37,6 +37,9 @@ struct ControlParams {
     // heating demand
     double Tsumoff = 20.0, Tsumon = 18.0;             // degC outdoor, hcmode 2
     double dTthoff = 1.0, dTthon = 0.5;               // K above Troomset, hcmode 3
+    // modulating pump (Bosch 3-d1)
+    int    pumpmod = 0;                               // 0 full speed when on, 1 proportional to the burner power in CH
+    double pmin = 0.4;                                // minimum speed (fraction of the full flow)
 };
 
 class SetpointGenerator {
@@ -130,5 +133,13 @@ private:
     ControlParams p_;
     Relay summer_, thermostat_;
 };
+
+// Pump speed (fraction of the full flow) from the pump command of the burner sequence (Simulink: PumpSpeed)
+inline double pumpSpeed(const ControlParams& p, double pump, double Qout, double dhwmode) {
+    if (pump <= 0) return 0.0;
+    if (p.pumpmod == 0 || dhwmode > 0) return 1.0;
+    const double f = clamp((Qout - p.Qmin) / (p.Qmax - p.Qmin), 0.0, 1.0);
+    return p.pmin + (1.0 - p.pmin) * f;
+}
 
 }  // namespace boiler

@@ -45,6 +45,7 @@ struct AppOutputs {
     double Qdhw = 0.0;
     double Tset = 0.0;
     double chdem = 0.0;
+    double pumpspd = 0.0; // pump speed 0 ... 1 (modulating pump)
 };
 
 class App {
@@ -52,6 +53,7 @@ public:
     explicit App(const AppParams& p = AppParams());
     AppOutputs step(const AppInputs& in);
 private:
+    ControlParams ctrl_;
     SetpointGenerator setpoint_;
     ChController ch_;
     DhwController dhw_;

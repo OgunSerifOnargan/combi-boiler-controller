@@ -13,7 +13,7 @@ the model. Built by hand as a learning and portfolio project; the scope is the c
 - **Two layers like a real boiler controller:** a *mode manager* decides what the boiler does (Standby, heating, hot water with priority, frost protection, anti-seizing of pump and valve); a *burner sequence* decides whether the burner may run (purge, ignition with 3 attempts, flame supervision, 11 fault codes, debounce, reset limit, pump overrun).
 - **A plant that behaves like a boiler:** burner with 1:10 modulation and condensing efficiency, primary heat exchanger, 3-way diverter valve with travel time, radiators and a house with a 2 h time constant, plate heat exchanger for hot water, NTC sensor lag and ADC resolution.
 - **Requirements first:** 67 requirements with IDs (`requirements/REQUIREMENTS.md`), each with a MIL test that prints PASS/FAIL. Faults (flame loss, fan stop, STB, low pressure, pump failure, sensor errors) are injected and the reaction is measured.
-- **C++17 port of the whole control software** (`boiler::App`: application and safety layer; no dynamic memory, no exceptions, `-Werror`), GoogleTest unit tests and **back-to-back tests** against Simulink: 24 burner sequence scenarios (65 424 samples) and 14 scenarios of the whole control software (104 214 samples), every output identical. CI with a release and an ASan/UBSan build.
+- **C++17 port of the whole control software** (`boiler::App`: application and safety layer; no dynamic memory, no exceptions, `-Werror`), GoogleTest unit tests and **back-to-back tests** against Simulink: 24 burner sequence scenarios (65 424 samples) and 15 scenarios of the whole control software (113 215 samples), every output identical. CI with a release and an ASan/UBSan build.
 - **Ready for a microcontroller:** signal layer (NTC table, pressure sensor, debounce, pulse counting, fan speed control), 1 ms / 10 ms / 100 ms scheduling, watchdog, and a register-level HAL for an STM32G474; CI builds the firmware image (12.8 KB flash) from the same sources as the PC tests. Software-in-the-loop tests run the whole chain on the PC.
 - **Hardware awareness:** signal table, reference pin map and an FMEA-lite with 28 failure modes, including what is *not* detected (`docs/hardware_interface.md`).
 - **Honest about limits:** values that are not from a datasheet are marked as assumptions; known limitations are listed at the end.
@@ -33,6 +33,7 @@ Tools: MATLAB/Simulink/Stateflow R2026b, C++17, CMake, GoogleTest, GitHub Action
 | `test_hc.m` | MIL test, heating curve, REQ-HC-001 ... 004 |
 | `test_room.m` | MIL test, room temperature control over 24 h, REQ-RM-001 ... 003 |
 | `testdhw.m` | MIL test, domestic hot water through the mode manager, REQ-DHW-001 ... 007 |
+| `test_pump.m` | MIL test, modulating pump (Bosch 3-d1), REQ-PM-001 ... 005 |
 | `test_mode.m` | MIL test, mode manager (Standby, CH, DHW priority, frost protection, anti-seizing, heating demand), REQ-MM-001 ... 008 |
 | `testburner.m` | MIL test, burner gas interface, REQ-BR-001 ... 002 |
 | `test_valve.m` | MIL test, 3-way diverter valve and plate heat exchanger, REQ-VL-001 ... 005 |
@@ -59,6 +60,7 @@ testdhw              % domestic hot water
 testburner           % burner gas interface
 test_valve           % 3-way valve and plate heat exchanger
 test_mode            % mode manager
+test_pump            % modulating pump
 testseq              % burner sequence and protection (fault injection)
 ```
 
@@ -184,6 +186,10 @@ The mode manager sits above the burner sequence: it decides what the boiler does
 
 Frost protection, anti-seizing and hot water also work with the heating switched off (`chen` = 0). Inputs: `User Panel` (Step blocks `chen`, `dhwen`, CH setpoint `tsetch`, hot water setpoint `Tdhwset`) and `CHDemand`: `chdem` is 1 in `hcmode` 1, a summer switch on the outdoor temperature in `hcmode` 2 (no demand at >= 20 °C, demand again at <= 18 °C) and a room thermostat contact in `hcmode` 3 (opens at `Troomset` + 1.0 K, closes at + 0.5 K). The chart is executed at initialization, so with the default settings it is in CH mode from the first sample and all older tests give the same results. Frost, anti-seizing and summer values are assumptions; Bosch boilers have these functions, the exact values are not in the manual.
 
+### Modulating pump (`PumpSpeed`, Bosch service function 3-d1)
+
+With `pumpmod` = 1 the pump speed in CH mode follows the burner power: `pmin` (0.4, assumption) at `Qmin` and while the burner is off, full speed at `Qmax`; in DHW mode always full speed. With `pumpmod` = 0 (default) the pump runs at full speed when it is on. The water flow in the plant is proportional to the speed; the flow feedback of the chart only says "the pump runs and water flows" (a flow switch closes already at the minimum speed), so the circulation check (fault 10) is not affected. Result at part load (heating curve, outdoor 10 °C, 2 h): return temperature 2.3 K lower (39.2 instead of 41.5 °C), burner efficiency +0.43 % (more condensation), pump electrical energy 93 % lower (power ~ speed³, assumption). The room ends about 0.2 K cooler, so the gas figures are not compared directly.
+
 ### Domestic hot water (`DHWController`, `isitici.slx`)
 
 - Plant: tap water side of the plate heat exchanger (`Cdhw`), heated through the primary heat exchanger (see the 3-way valve section above).
@@ -202,7 +208,7 @@ How it is checked:
 
 1. **Unit tests** (`cpp/tests/test_burner_sequence.cpp`): the scenarios of `testseq.m` and `testburner.m` (REQ-BS-001 ... 030, REQ-BR-001 ... 002), plus the debounce (REQ-BS-009), the edge-triggered reset and the reset limit (REQ-BS-010, 011), the false flame (REQ-BS-012, REQ-BS-015), the fan monitoring (REQ-BS-013, 014), the water pressure (REQ-BS-016 ... 018, hysteresis and recovery, short dips), the hardware limiter (REQ-BS-019, 020), the sensor plausibility check (REQ-BS-021, small differences and other states are ignored, a short dip is debounced), the pump (REQ-BS-022, 023, 029, 030: pump runs with the request; overrun ends after 60 s when the flow-return difference is small, a short dip is debounced, the stop is latched; 120 s with a large difference and after a lockout with fault 1 or 8), the circulation check (REQ-BS-024, 025: pump fails in Run, pump dead from the start, a short flow dip, no flow during the overrun and the first sample after switch-on are ignored), the overrun warning (REQ-BS-026, 027: three events give warning 11, a long no-flow period counts once, a short dip not at all, no lockout, the burner still starts, the warning survives a reset, the pressure fault has priority) and the power limits in state Run (upper and lower limit, derating above `Tlimit`, reduction at a large flow-return difference).
 2. **Back-to-back test** (`cpp/tests/test_back_to_back.cpp`): `export_ref.m` runs the Simulink model in 24 scenarios (normal start, ignition failure, flame loss with reset, fast cycling, over-temperature, sensor range, stuck reset input, reset limit, false flame, fan stopped at the start, fan stopped in Run, flame in Idle, water pressure low from the start, low in Run, high in Run, STB opens in Run, reset while the STB is open, flow reading 40 K too low in Run, pump fails in Run, pump dead from the start, pump fails in the overrun, overrun at the maximum time, overrun after a flame-loss lockout and after an STB lockout) and logs the inputs and outputs of the chart at every sample. The C++ chart gets the same inputs and must produce the same outputs (state, fault, fan, gas, ignitor, power, pump) in every sample. All 24 scenarios match over more than 65000 samples.
-3. **Back-to-back test of the whole control software** (`cpp/tests/test_app_back_to_back.cpp`): `export_app_ref.m` logs the inputs and outputs of the `Control Software` subsystem in 14 scenarios (heating, setpoint step, intelligent pump, heating switched off, hot water with a flow step, hot water only, hot water disabled, hot water at low load, summer switch, heating curve, room thermostat, frost protection, anti-seizing, flame loss). `boiler::App` must give the same power request, mode, valve command, hot water request and burner sequence outputs in every sample (power within 1e-6 relative). All 14 scenarios match over 104 214 samples.
+3. **Back-to-back test of the whole control software** (`cpp/tests/test_app_back_to_back.cpp`): `export_app_ref.m` logs the inputs and outputs of the `Control Software` subsystem in 15 scenarios (heating, setpoint step, intelligent pump, modulating pump, heating switched off, hot water with a flow step, hot water only, hot water disabled, hot water at low load, summer switch, heating curve, room thermostat, frost protection, anti-seizing, flame loss). `boiler::App` must give the same power request, mode, valve command, hot water request and burner sequence outputs in every sample (power within 1e-6 relative). All 15 scenarios match over 113 215 samples.
 4. **CI** (`.github/workflows/ci.yml`): on every push, build and run all tests, once as a normal build and once with AddressSanitizer and UndefinedBehaviorSanitizer.
 
 If the model is changed, run `export_ref.m` and `export_app_ref.m` again, adapt the C++ code and run the tests. The back-to-back test shows immediately where the two implementations differ.
@@ -254,6 +260,7 @@ cmake --build build-fw          # boiler_fw.elf, boiler_fw.bin
 | 3-way valve, command to hot water at 300 s | travel 6.00 s (limit 6 +/- 0.2 s), monotonic, inside 0 ... 1 |
 | Plate heat exchanger, valve on hot water, tap 10 L/min, heating controller holds the flow at about 58.5 °C | Tdhw 39.49 °C = steady-state formula (39.49 °C); return temperature = primary outlet of the plate heat exchanger (error 0.0000 K); 600 ... 900 s burner heat 5.08 MJ = tap water + stored heat 5.08 MJ (no heat to the radiators) |
 | Tap open with the valve on heating | tap water is not heated, falls to the mains temperature 15.00 °C |
+| Modulating pump (pumpmod = 1, part load) | speed = pmin + (1 - pmin) × power fraction (error 4e-4), pmin with the burner off, full speed in DHW mode, no circulation fault; return 2.29 K lower, efficiency +0.43 %, pump energy -93 % |
 | Burner interface | in Run `Qgas = Qreq/etanom` with 0.000 W deviation (19964 samples), no gas outside Run, peak 24.6 kW |
 | Start sequence | pre-purge 5.0 s, flame proving 1.0 s |
 | Ignition failure | 3 attempts, then lockout, fault 3, no gas |
@@ -313,4 +320,4 @@ cmake --build build-fw          # boiler_fw.elf, boiler_fw.bin
 
 ## Planned
 
-static analysis (clang-tidy, MISRA-style rules); comfort/eco preheat of the plate heat exchanger (energy vs. waiting time case study); modulating pump; user shift on the heating curve.
+static analysis (clang-tidy, MISRA-style rules); comfort/eco preheat of the plate heat exchanger (energy vs. waiting time case study); user shift on the heating curve.

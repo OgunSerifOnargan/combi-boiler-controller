@@ -185,3 +185,9 @@ Tfroff    = 15;      % degC, frost protection ends at or above this flow tempera
 tas       = 86400;   % s, anti-seizing: pump and 3-way valve are moved after this time without pump operation (24 h)
 tasrun    = 20;      % s, anti-seizing run time (pump on, valve to DHW and back)
 nas       = round(tas/Tsch);   % -, anti-seizing idle time in chart samples (chart parameter)
+
+%% ===== modulating pump (PumpSpeed block in Control Software) =====
+% Bosch service function 3-d1 = 0: pump output proportional to the heat output, between a minimum and the maximum.
+pumpmod   = 0;       % -, 0 = pump at full speed when on, 1 = speed proportional to the burner power in CH mode
+pmin      = 0.4;     % -, minimum pump speed (fraction of the full flow), assumption (Bosch 3-d3/3-d4 set the limits)
+Ppump     = 45;      % W, electrical power of the pump at full speed, assumption (high-efficiency circulator)

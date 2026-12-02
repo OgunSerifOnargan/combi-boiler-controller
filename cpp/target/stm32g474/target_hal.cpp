@@ -64,8 +64,10 @@ void TargetHal::init() {
     TIM3().PSC = 0;
     TIM3().ARR = kHclk / 25000u - 1u;
     TIM3().CCR1 = 0;
-    TIM3().CCMR1 = (6u << 4) | (1u << 3);
-    TIM3().CCER = 1u;
+    setAf(GPIOA(), 7, 2); setMode(GPIOA(), 7, 2);   // PA7 TIM3_CH2: pump speed, same 25 kHz timer
+    TIM3().CCR2 = 0;
+    TIM3().CCMR1 = (6u << 4) | (1u << 3) | (6u << 12) | (1u << 11);
+    TIM3().CCER = 1u | (1u << 4);
     TIM3().CR1 = (1u << 7) | 1u;
     TIM3().EGR = 1u;
 
@@ -109,9 +111,10 @@ void TargetHal::writePin(DigitalOut out, bool on) {
     p.port().BSRR = on ? (1u << p.pin) : (1u << (p.pin + 16));
 }
 
-void TargetHal::setPwm(PwmChannel, uint16_t permille) {
+void TargetHal::setPwm(PwmChannel ch, uint16_t permille) {
     if (permille > 1000) permille = 1000;
-    TIM3().CCR1 = (TIM3().ARR + 1u) * permille / 1000u;
+    const uint32_t ccr = (TIM3().ARR + 1u) * permille / 1000u;
+    if (ch == PwmChannel::Fan) TIM3().CCR1 = ccr; else TIM3().CCR2 = ccr;
 }
 
 uint32_t TargetHal::readPulseCount(PulseIn in) {

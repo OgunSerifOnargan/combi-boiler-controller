@@ -74,6 +74,7 @@ struct Tim {
     reg ARR;      // 0x2C
     reg RCR;      // 0x30
     reg CCR1;     // 0x34
+    reg CCR2;     // 0x38
 };
 inline Tim& TIM2() { return *reinterpret_cast<Tim*>(0x40000000u); }
 inline Tim& TIM3() { return *reinterpret_cast<Tim*>(0x40000400u); }

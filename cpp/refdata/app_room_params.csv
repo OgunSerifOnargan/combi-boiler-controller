@@ -39,6 +39,8 @@ Tsumon,18
 dTthoff,1
 dTthon,0.5
 pumpctl,0
+pumpmod,0
+pmin,0.4
 Tfron,5
 Tfroff,15
 tas,86400

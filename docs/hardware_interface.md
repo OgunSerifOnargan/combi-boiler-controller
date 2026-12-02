@@ -39,7 +39,7 @@ switched off in the constructor. The same classes run on the PC (software-in-the
 | Water pressure sensor | PB11 (ADC1 IN14) |
 | Flame, reset button, STB contact open, flow switch | PC0, PC1, PC2, PC3 (inputs) |
 | Gas valve, ignitor, pump, 3-way valve to DHW | PB4, PB5, PB6, PB7 (push-pull outputs, low after reset) |
-| Fan PWM 25 kHz | PA6, TIM3_CH1 |
+| Fan PWM, pump speed PWM (25 kHz) | PA6 TIM3_CH1, PA7 TIM3_CH2 |
 | Fan tachometer, hot water flow turbine | PA5 TIM2_ETR (32 bit counter), PB3 TIM4_ETR (16 bit, extended in software) |
 | Clock, tick, watchdog | HSI16 (16 MHz, no PLL), SysTick 1 ms, IWDG about 0.5 s |
 

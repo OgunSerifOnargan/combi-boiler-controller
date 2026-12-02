@@ -85,6 +85,18 @@ Chart `ModeManager` in `isitici.slx` (application layer above the burner sequenc
 | REQ-MM-007 | Frost protection works with CH and DHW off: in Standby a flow reading <= 5 °C starts the Frost mode (pump on, burner at Qmin), which ends at >= 15 °C. | test_mode.m |
 | REQ-MM-008 | Anti-seizing: after `tas` without pump operation in Standby the pump runs for `tasrun` (20 s) and the valve moves to DHW and back (tested time-scaled with `tas` = 300 s: start within 0.15 s, duration +/- 0.2 s). In DHW mode the burner sequence skips the anti-cycling wait and the minimum burn time. | test_mode.m, `cpp/tests/test_burner_sequence.cpp` (DHW mode in the burner sequence) |
 
+## Modulating pump (PM)
+
+PumpSpeed block in the Control Software (Bosch service function 3-d1: pump output proportional to the heat output). `pmin` = 0.4 and the pump power law (power ~ speed³, `Ppump` = 45 W) are assumptions.
+
+| ID | Requirement | Test |
+|---|---|---|
+| REQ-PM-001 | With `pumpmod` = 0 the pump speed equals the on/off pump command of the burner sequence (old behaviour). | test_pump.m |
+| REQ-PM-002 | With `pumpmod` = 1 in CH mode the speed is `pmin + (1 - pmin)` times the power fraction `(Qout - Qmin)/(Qmax - Qmin)`, limited to 0 ... 1, and `pmin` while the pump runs with the burner off. | test_pump.m, back-to-back `pumpmod` |
+| REQ-PM-003 | In DHW mode the pump runs at full speed. | test_pump.m |
+| REQ-PM-004 | The minimum speed causes no circulation fault (the flow switch closes at the minimum flow). | test_pump.m |
+| REQ-PM-005 | At part load (heating curve, outdoor 10 °C, 2 h) the modulating pump lowers the mean return temperature by at least 1 K, does not lower the burner efficiency and halves the pump energy at least. | test_pump.m |
+
 ## Burner interface (BR)
 
 Gas power Qgas = Qreq / etanom (etanom = 0.975), limited to Qgasmax = 24.6 kW. Heat power Qheat = eta(Tret) * Qgas with eta from a lookup over the return temperature (1.02 at 30 °C, 0.975 at 55 °C and 80 °C). Tolerance of the gas power check: 1 W.

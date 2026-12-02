@@ -29,7 +29,8 @@ enum class DigitalIn : uint8_t { Flame = 0, Reset, StbOpen, FlowSwitch, Count };
 enum class DigitalOut : uint8_t { GasValve = 0, Ignitor, Pump, ValveDhw, Count };
 
 // PWM outputs, duty in permille 0 ... 1000.
-enum class PwmChannel : uint8_t { Fan = 0, Count };
+// Pump: speed input of a modulating circulator (duty = speed; the pump-specific PWM profile is in the driver)
+enum class PwmChannel : uint8_t { Fan = 0, Pump, Count };
 
 // Pulse inputs with a free-running hardware counter (wraps at 2^32).
 //   FanTach  fan tachometer, DhwFlow  Hall turbine of the hot water flow sensor
