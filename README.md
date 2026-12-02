@@ -165,13 +165,20 @@ Combi boilers have an eco button. **Comfort** keeps the boiler hot all day, so h
 
 **Result:** comfort costs 11 % more gas than eco and saves about 4 L of water and 40 s of waiting a day. Eco + demand gives most of that saving for only 2 % more gas. For the distant bathroom the pipe dominates: no setting makes hot water arrive quickly there. On the way we found that letting the 3-way valve rest at the hot water side saves up to 30 % of the hot water gas.
 
-### 2. Modulating pump *(energy)* · [details](docs/case_studies.md#cs2)
+### 2. Modulating pump: what happens over a whole winter day? *(energy)* · [details](docs/case_studies.md#cs2)
 
-A pump that slows down with the burner power instead of running at full speed. Winter day, room held at 21 °C:
+The house and the water start cold (10 °C, the boiler was off), outdoor 0 °C, the room controller heats to 21 °C. Three pump strategies: full speed, speed proportional to the burner power (Bosch 3-d1) and a controller that holds a 10 K difference between flow and return.
 
 ![Case study 2](docs/case_modpump.png)
 
-**Result:** about 75 % less pump electricity with the same room temperature and gas once the house is warm; the heat-up from a cold room is slower (about 0.3 K behind after 1 h). Pump power is modelled conservatively (3 W + 42 W × speed², assumption). An earlier version of this study also claimed a colder return and higher efficiency; that came from a room that ended cooler, and was corrected (see the details).
+| | full speed | proportional | ΔT 10 K |
+|---|---|---|---|
+| heat-up to 20.5 °C | 3.9 h | 3.9 h | 4.1 h |
+| pump electricity, 12 h | 540 Wh | 142 Wh (−74 %) | 129 Wh (−76 %) |
+| gas, steady operation (last 4 h) | 16.54 kWh | 16.56 kWh | 16.56 kWh |
+| burner starts / pump starts | 1 / 1 | 1 / 1 | 1 / 1 |
+
+**Result:** the slower pumps use about 75 % less electricity with the same comfort and gas; the heat-up takes only minutes longer. To give the same heat with less water, the controller raises the flow temperature (66 ... 67 °C instead of 61 °C). The heat-up is limited by the radiators, not the burner: after the first minutes the burner needs only about 5 ... 6 kW. Pump power is modelled conservatively (3 W + 42 W × speed², assumption).
 
 ### 3. Retuning the PI controllers *(performance)* · [details](docs/case_studies.md#cs3)
 
@@ -261,7 +268,7 @@ Case studies (long simulations; each writes its figure to `docs/`):
 
 ```matlab
 case_dhw_comfort         % 1: comfort / eco / eco + demand over one day (about 30 min)
-case_modpump             % 2: modulating pump against full speed, winter day (2 runs of 6 h)
+case_modpump             % 2: pump strategies over a winter day from a cold house (3 runs of 12 h)
 case_tuning              % 3: optimiser for the PI gains (long: many simulations)
 case_tuning_adopted      % 3: evaluates the adopted gains
 case_robustness          % 4: 24 virtual boilers with +/-30 % plant values

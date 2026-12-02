@@ -126,7 +126,7 @@ Tflowmax   = 75;     % degC, upper limit of the flow temperature setpoint
 % room model (always active) and room temperature control (mode 3)
 Troomset   = 21;     % degC, room temperature setpoint
 UAh        = 190;    % W/K, house heat loss to outside
-Croom      = 2e6;    % J/K, thermal capacity of the house (time constant about 2 h)
+Croom      = 2e6;    % J/K, thermal capacity of the house (time constant Croom/UAh about 3 h)
 Kpr        = 10;     % K/K, room PI proportional gain (flow K per room K)
 Kir        = 0.002;  % K/(K s), room PI integral gain
 Ktr        = 0.5;    % tracking (anti-windup) coefficient of the room PI

@@ -33,13 +33,31 @@ Six simulation studies with the complete model. Every number comes from a script
 
 <a id="cs2"></a>
 
-### 2. Modulating pump (`case_modpump.m`, `test_pump.m`, REQ-PM-005)
+### 2. Modulating pump over a whole winter day (`case_modpump.m`, `test_pump.m`, REQ-PM-005)
 
-**Question.** What does Bosch service function 3-d1 (pump output proportional to the heat output) bring? **Method.** Room compensation (the room is held at its setpoint in both runs, so the comparison is at equal comfort), outdoor 0 °C (load about 4 kW, the burner modulates), 6 h, full speed against modulating (minimum 40 %). ![Modulating pump](case_modpump.png)
+**Question.** What does a pump that slows down (Bosch service function 3-d1: output proportional to the heat output, or a controller on the flow-return difference) change over a real day: heat-up, comfort, gas, pump electricity, starts?
 
-**Result.** Over the last 4 h pump electrical energy 75 % lower (45 instead of 180 Wh), mean room −0.05 K, gas +0.4 %. The heat-up from a cold room is slower: the lower flow takes less heat to the radiators while the room controller raises the flow temperature (left: the speed settles near 45 %). Pump power model: 3 W fixed + 42 W × speed² (assumption; see case study 6). Script: `case_modpump.m`.
+**Method.** Winter day, outdoor 0 °C. The house and all water start at 10 °C (the boiler was off for a long time); room compensation heats to 21 °C; 12 h. Strategies: full speed (`pumpmod` 0), proportional to the burner power (1), flow-return difference 10 K (2). Heat-up = until the room reaches 20.5 °C; steady operation = last 4 h. Pump power 3 W + 42 W × speed² (assumption, see case study 6); water flow = speed × 15 L/min.
 
-**Correction of an earlier version.** The first version of this study ran with the heating curve at 10 °C and reported a return temperature 2.3 K lower and +0.43 % efficiency. The room ended cooler in that run: the lower flow delivered less heat, so the colder return was not a saving. At equal comfort the return temperature does not change in this model (see case study 6 for the reason). The pump energy saving remains.
+![Modulating pump over a winter day](case_modpump.png)
+
+| | full speed | proportional (3-d1) | ΔT 10 K |
+|---|---|---|---|
+| heat-up to 20.5 °C | 3.87 h | 3.94 h | 4.05 h |
+| pump electricity during the heat-up | 174 Wh | 50 Wh | 52 Wh |
+| gas during the heat-up | 20.8 kWh | 21.0 kWh | 21.5 kWh |
+| pump electricity, steady (last 4 h) | 180 Wh | 45 Wh | 39 Wh |
+| gas, steady (last 4 h) | 16.54 kWh | 16.56 kWh | 16.56 kWh |
+| pump electricity, whole 12 h | 540 Wh | 142 Wh (−74 %) | 129 Wh (−76 %) |
+| burner starts / pump starts in 12 h | 1 / 1 | 1 / 1 | 1 / 1 |
+
+**Findings.**
+- The slower pumps save about 75 % of the pump electricity with the same comfort and gas in steady operation. The heat-up takes 4 ... 11 minutes longer and uses 1 ... 3 % more gas (not analysed further; the difference is small).
+- With less water the same heat needs a hotter flow: the room controller raises the flow temperature from 61 to 66 ... 67 °C. In this model the return stays at 57 °C because the radiator is one lumped node (case study 6); in a real radiator the return would be colder and the boiler would condense more.
+- The flow settles near 6 ... 7 L/min; the ΔT controller sits at its minimum speed (40 %, 6 L/min), so a lower minimum would save more (case study 6).
+- The heat-up is limited by the radiators, not by the burner: the burner starts at full power for a few minutes, then the flow temperature reaches about 73 °C and the burner needs only 5 ... 6 kW. In this cold winter case the burner never cycles and the pump runs continuously (one start each), so the speed rule has no effect on starts here; at low load it matters (case study 5).
+
+**Correction of an earlier version.** The first version of this study ran with the heating curve at 10 °C and reported a return temperature 2.3 K lower and +0.43 % efficiency. The room ended cooler in that run: the lower flow delivered less heat, so the colder return was not a saving. That version also used power ~ speed³ for the pump.
 
 <a id="cs3"></a>
 
