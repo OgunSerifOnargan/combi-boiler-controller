@@ -13,6 +13,9 @@ extern uint32_t _estack;
 extern uint32_t _sidata, _sdata, _edata, _sbss, _ebss;
 
 void __libc_init_array();
+// __libc_init_array calls _init; with -nostartfiles there is no crti.o, so it is empty here
+void _init() {}
+void _fini() {}
 void SysTick_Handler();
 
 void Default_Handler() noexcept {
