@@ -23,13 +23,13 @@ In addition, `cpp/tests/test_back_to_back.cpp` and `cpp/tests/test_app_back_to_b
 | REQ-RM-001 | test_room.m | - |
 | REQ-RM-002 | test_room.m | - |
 | REQ-RM-003 | test_room.m | - |
-| REQ-DHW-001 | testdhw.m | - |
-| REQ-DHW-002 | testdhw.m | - |
-| REQ-DHW-003 | testdhw.m | - |
-| REQ-DHW-004 | testdhw.m | - |
-| REQ-DHW-005 | testdhw.m | - |
-| REQ-DHW-006 | testdhw.m | - |
-| REQ-DHW-007 | testdhw.m | - |
+| REQ-DHW-001 | test_dhw.m | - |
+| REQ-DHW-002 | test_dhw.m | - |
+| REQ-DHW-003 | test_dhw.m | - |
+| REQ-DHW-004 | test_dhw.m | - |
+| REQ-DHW-005 | test_dhw.m | - |
+| REQ-DHW-006 | test_dhw.m | - |
+| REQ-DHW-007 | test_dhw.m | - |
 | REQ-VL-001 | test_valve.m | - |
 | REQ-VL-002 | test_valve.m | - |
 | REQ-VL-003 | test_valve.m | - |
@@ -60,36 +60,36 @@ In addition, `cpp/tests/test_back_to_back.cpp` and `cpp/tests/test_app_back_to_b
 | REQ-IN-002 | - | test_robustness.cpp |
 | REQ-IN-003 | - | test_robustness.cpp |
 | REQ-IN-004 | - | test_robustness.cpp |
-| REQ-BR-001 | testburner.m | test_burner_sequence.cpp |
-| REQ-BR-002 | testburner.m | test_burner_sequence.cpp |
-| REQ-BS-001 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-002 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-003 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-004 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-005 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-006 | testseq.m | test_burner_sequence.cpp, test_robustness.cpp |
-| REQ-BS-007 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-008 | testseq.m | test_burner_sequence.cpp |
+| REQ-BR-001 | test_burner.m | test_burner_sequence.cpp |
+| REQ-BR-002 | test_burner.m | test_burner_sequence.cpp |
+| REQ-BS-001 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-002 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-003 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-004 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-005 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-006 | test_burner_sequence.m | test_burner_sequence.cpp, test_robustness.cpp |
+| REQ-BS-007 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-008 | test_burner_sequence.m | test_burner_sequence.cpp |
 | REQ-BS-009 | - | test_burner_sequence.cpp |
-| REQ-BS-010 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-011 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-012 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-013 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-014 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-015 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-016 | testseq.m | test_burner_sequence.cpp, test_robustness.cpp |
+| REQ-BS-010 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-011 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-012 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-013 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-014 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-015 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-016 | test_burner_sequence.m | test_burner_sequence.cpp, test_robustness.cpp |
 | REQ-BS-017 | - | test_burner_sequence.cpp, test_robustness.cpp |
 | REQ-BS-018 | - | test_burner_sequence.cpp, test_robustness.cpp |
-| REQ-BS-019 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-020 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-021 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-022 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-023 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-024 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-025 | testseq.m | test_burner_sequence.cpp |
+| REQ-BS-019 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-020 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-021 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-022 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-023 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-024 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-025 | test_burner_sequence.m | test_burner_sequence.cpp |
 | REQ-BS-026 | - | test_burner_sequence.cpp |
 | REQ-BS-027 | - | test_burner_sequence.cpp |
-| REQ-BS-028 | testseq.m | test_burner_sequence.cpp |
-| REQ-BS-029 | testseq.m | test_burner_sequence.cpp |
+| REQ-BS-028 | test_burner_sequence.m | test_burner_sequence.cpp |
+| REQ-BS-029 | test_burner_sequence.m | test_burner_sequence.cpp |
 | REQ-BS-031 | - | test_burner_sequence.cpp |
-| REQ-BS-030 | testseq.m | test_burner_sequence.cpp |
+| REQ-BS-030 | test_burner_sequence.m | test_burner_sequence.cpp |

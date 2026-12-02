@@ -6,6 +6,8 @@ Five simulation studies with the complete model. Every number comes from a scrip
 
 
 
+<a id="cs1"></a>
+
 ### 1. Hot water comfort versus energy (`case_dhw_comfort.m`)
 
 **Question.** Bosch combis have an eco button (Condens 5000 W installation manual 6 720 644 143, section 8.9): in *comfort* mode "the appliance is held constantly at the set temperature ... hot water is available almost instantaneously at the tap ... the appliance will switch on at intervals, even if no hot water is being drawn"; in *eco* mode "the water is not heated up until a hot water tap is turned on"; with a *demand signal*, "briefly turning a hot water tap on and then off signals demand ... The demand signal enables gas and water savings." What do the three settings cost and what do they give?
@@ -29,9 +31,13 @@ Five simulation studies with the complete model. Every number comes from a scrip
 
 **Limits.** The loss values and the pipe are assumptions; they change the size of the differences, not their order. No hot water circulation (not used with combis), constant mains temperature, one draw profile.
 
+<a id="cs2"></a>
+
 ### 2. Modulating pump (`test_pump.m`, REQ-PM-005)
 
 **Question.** What does Bosch service function 3-d1 (pump output proportional to the heat output) bring at part load? **Method.** Heating curve, outdoor 10 °C, 2 h, full speed against modulating (minimum 40 %). **Result.** Return temperature 2.3 K lower (39.2 instead of 41.5 °C), burner efficiency +0.43 % (more condensation), pump electrical energy 93 % lower (assumption: power ~ speed³). The room ends about 0.2 K cooler, so gas is not compared directly.
+
+<a id="cs3"></a>
 
 ### 3. Retuning the PI controllers (`case_tuning.m`, `case_tuning_adopted.m`)
 
@@ -52,6 +58,8 @@ Five simulation studies with the complete model. Every number comes from a scrip
 
 **Findings.** The hot water loop gains the most: with the old gains a summer cold start never settled (the burner hysteresis cycled the tap water between 37 and 48 °C, bottom right in the figure); the new gains settle in about one minute and reach 44.9 °C 9 s earlier in winter. For the heating loop the optimiser was too aggressive for an uncertain plant (case study 4), so a compromise a quarter of the way (in log scale) was adopted: settling 5 % and 10 % faster with the old overshoot.
 
+<a id="cs4"></a>
+
 ### 4. Robustness against plant uncertainty (`case_robustness.m`, `case_robustness_chscan.m`)
 
 **Question.** Do the requirements still hold when the plant differs from the model? **Method.** Seven parameters at once within ±30 % (Latin hypercube, 24 plants, fixed seed): heat exchanger and radiator capacity, water flow, radiator coefficient, house loss, plate heat exchanger transfer, sensor lag. On every plant: heating cold start and setpoint step, hot water tap with flow step. Then the heating gains are scanned between the present and the optimised set.
@@ -63,7 +71,11 @@ Five simulation studies with the complete model. Every number comes from a scrip
 | half way (3776 / 8.9) | 17 / 24 | 0 | 7 (1.78 K) |
 | optimiser (4753 / 13.3) | 15 / 24 | 0 | 9 (2.56 K) |
 
+![Robustness](case_robustness.png)
+
 Hot water with the optimised gains: time limit missed on 0 plants (present gains: 4), flow-step dip limit missed on 3 (present: 7), overshoot limit on 5 in both. No fault on any plant. **Finding:** no fixed gain set meets every limit on all 24 plants; the remaining misses are corner combinations (several parameters near ±30 % at once, e.g. a small heat exchanger with a slow sensor). A product would need adaptive or scheduled gains for such spreads, or tighter tolerances; this is listed under the limitations.
+
+<a id="cs5"></a>
 
 ### 5. Burner starts against comfort at low load (`case_cycling.m`)
 

@@ -1,5 +1,5 @@
 // app.hpp
-// The complete control software of the boiler (Simulink: subsystem "Control Software" of isitici.slx).
+// The complete control software of the boiler (Simulink: subsystem "Control Software" of boiler_system.slx).
 // One call of step() per control sample (Ts = 0.1 s): sensor readings and user settings in, actuator commands out.
 //
 //   SetpointGenerator -> ChController --Qch--+

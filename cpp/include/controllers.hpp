@@ -1,5 +1,5 @@
 // controllers.hpp
-// Application layer controllers of the control software (Simulink: Control Software subsystem of isitici.slx):
+// Application layer controllers of the control software (Simulink: Control Software subsystem of boiler_system.slx):
 //   SetpointGenerator  flow temperature setpoint by hcmode (fixed, heating curve, room cascade)
 //   ChController       heating PI with burner hysteresis (model reference Controller.slx)
 //   DhwController      hot water PI with flow feed-forward and hysteresis (DHWController subsystem)

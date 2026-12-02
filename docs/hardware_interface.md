@@ -31,6 +31,8 @@ the application task (`App::step`, then the digital outputs), and the watchdog k
 switched off in the constructor. The same classes run on the PC (software-in-the-loop tests with `SimHal`,
 `cpp/tests/test_signal_layer.cpp`) and on the STM32G474 (`cpp/target/stm32g474`), without changes.
 
+<a id="pinmap"></a>
+
 ### Reference board (STM32G474, assumption)
 
 | Function | Pin / peripheral |
@@ -68,9 +70,11 @@ board protocol (the panel settings are an interface method without a bus driver 
 | `ftap` | Hot water flow sensor (Hall turbine, pulse frequency proportional to the flow) or a flow switch (reed contact), assumption | Pulse counting and conversion to L/min (like a fan tach), filtering; a broken wire reads as "no flow" (no hot water, safe) |
 | `Tdhw` | NTC at the hot water outlet of the plate heat exchanger, ADC | Same conversion and range check as `Tflow` |
 
+<a id="fmea"></a>
+
 ## 3. Failure analysis (FMEA-lite)
 
-Columns: what fails, what the application sees, what the software does today, and the status. "Tested" means a test in `testseq.m` and/or `cpp/tests` exists. "Open" means not implemented; these are known gaps, not oversights.
+Columns: what fails, what the application sees, what the software does today, and the status. "Tested" means a test in `test_burner_sequence.m` and/or `cpp/tests` exists. "Open" means not implemented; these are known gaps, not oversights.
 
 | # | Failure | What the application sees | Reaction today | Status |
 |---|---|---|---|---|

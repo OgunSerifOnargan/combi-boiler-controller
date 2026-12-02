@@ -6,9 +6,9 @@ How the Simulink model and the control software are built: signal flow, plant, c
 
 ## Design overview
 
-### Signal flow of the heating circuit (`isitici.slx`)
+### Signal flow of the heating circuit (`boiler_system.slx`)
 
-![Top level of isitici.slx](img/toplevel.png)
+![Top level of boiler_system.slx](img/toplevel.png)
 
 `Outdoor` and `Setpoint Generator` produce the flow temperature setpoint `tset`. A zero-order hold (Ts = 0.1 s) feeds the `Controller`, which requests burner power for heating (`Qch`). The `DHWController` requests power for hot water (`Qdhw`). The `ModeManager` chart (application layer) picks the mode and passes one request on as `Qreq`, sets the 3-way valve and requests the pump. The `BurnerSequence` chart (safety layer) decides whether the burner may run and passes `Qreq` through as `Qout` only in state Run. The `Burner` subsystem turns it into gas power `Qgas` and heat power `Qheat`. The `Plant` returns the flow temperature (through the `Sensor`) and the return temperature `Tret`. The `House Model` returns the room temperature `Troom` to the plant and to the setpoint generator.
 
@@ -17,11 +17,15 @@ tset -> Controller -> Qch -> ModeManager -> Qreq -> BurnerSequence -> Qout -> Bu
                                   ^  flame, reset            ^ Tret <-----------------+
 ```
 
+<a id="plant"></a>
+
 ### Plant (two nodes)
 
 The plant has two thermal nodes: the heat exchanger water (`Chx` = 10 kJ/K) and the radiator (`Crad` = 100 kJ/K), connected by a water mass flow `mdot` = 0.25. The radiator emits heat with a power law, `Krad` = 35.2 and exponent `nrad` = 1.3 (the usual radiator exponent for standard radiators; treat the exact values as assumptions and not as measured data). The return temperature `Tret` is an output of the plant and drives the efficiency of the burner.
 
-### 3-way diverter valve and plate heat exchanger (`isitici.slx`)
+<a id="valve"></a>
+
+### 3-way diverter valve and plate heat exchanger (`boiler_system.slx`)
 
 A combi boiler has one burner and one primary heat exchanger. A motorised 3-way diverter valve sends the primary water either to the radiators (`v` = 0, heating) or to the primary side of a brazed plate heat exchanger (`v` = 1, hot water); the tap water flows through the other side of the plates and never mixes with the heating water.
 
@@ -44,6 +48,8 @@ Discrete PI (`Kpch` = 3000, `Kich` = 6, Ts = 0.1 s) with external saturation `Qm
 ### Burner (`Burner` subsystem)
 
 Gas power `Qgas = Qreq / etanom` limited to `0 ... Qgasmax` (24.6 kW), with `etanom` = 0.975. Heat power `Qheat = eta(Tret) * Qgas`, where `eta` is a 1-D lookup of the efficiency over the return temperature: 1.02 at 30 °C, 0.975 at 55 °C and 80 °C (end values held). The points at 80 °C and about 30 °C come from typical datasheet values for condensing boilers (80/60 and 50/30 operation); the value at 55 °C is an interpolation assumption.
+
+<a id="burner-sequence"></a>
 
 ### Burner sequence and protection (`BurnerSequence`, Stateflow)
 
@@ -84,7 +90,9 @@ Water pressure model: the Step block `pwater` gives `pnom` = 1.5 bar and changes
 
 STB model: the Step block `stb` goes from 0 to 1 at `tstbopen`. In reality the STB opens by itself at a fixed temperature of the water; here the trip is injected as a signal and not derived from the true temperature.
 
-Flame model (`Flame` subsystem in `isitici.slx`): the flame signal that the chart sees is `flameok = (gas of the previous sample AND flame enable) OR false flame`. The gas output of the chart is only a command; the flame appears one sample after the valve command (the delay also avoids an algebraic loop), so the chart has to prove the flame like a real controller. Fault injection: the Step block `flameenable` goes to 0 at `tflamefail` (the flame never lights or goes out), the Step block `falseflame` goes to 1 at `tfalseflame` (flame signal although the gas valve is closed). The reset `rst` is a Pulse Generator (first pulse at `trst`, period `rstperiod`, width `rstpw` percent; by default one pulse that stays at 1).
+Flame model (`Flame` subsystem in `boiler_system.slx`): the flame signal that the chart sees is `flameok = (gas of the previous sample AND flame enable) OR false flame`. The gas output of the chart is only a command; the flame appears one sample after the valve command (the delay also avoids an algebraic loop), so the chart has to prove the flame like a real controller. Fault injection: the Step block `flameenable` goes to 0 at `tflamefail` (the flame never lights or goes out), the Step block `falseflame` goes to 1 at `tfalseflame` (flame signal although the gas valve is closed). The reset `rst` is a Pulse Generator (first pulse at `trst`, period `rstperiod`, width `rstpw` percent; by default one pulse that stays at 1).
+
+<a id="setpoint-modes"></a>
 
 ### Setpoint modes (`hcmode`)
 
@@ -99,6 +107,8 @@ In mode 2 the room drifts when the house is leakier than the curve assumes. In m
 ### House model and outdoor temperature
 
 `Croom dTroom/dt = UA (T - Troom) - UAh (Troom - Toutdoor)`, `Croom` = 2 MJ/K, `UAh` = 190 W/K (time constant about 2 h). Outdoor temperature: `Toutdoor + Toutamp * sin(2 pi (t - 9 h) / 24 h)`, maximum at 15:00.
+
+<a id="mode-manager"></a>
 
 ### Mode manager (`ModeManager`, Stateflow, application layer)
 
@@ -119,25 +129,33 @@ The mode manager sits above the burner sequence: it decides what the boiler does
 
 Frost protection, anti-seizing and hot water also work with the heating switched off (`chen` = 0). Inputs: `User Panel` (Step blocks `chen`, `dhwen`, CH setpoint `tsetch`, hot water setpoint `Tdhwset`, eco button `dhwcomfort`: 0 comfort, 1 eco (default here; the Bosch factory setting is comfort), 2 eco + demand signal) and `CHDemand`: `chdem` is 1 in `hcmode` 1, a summer switch on the outdoor temperature in `hcmode` 2 (no demand at >= 20 °C, demand again at <= 18 °C) and a room thermostat contact in `hcmode` 3 (opens at `Troomset` + 1.0 K, closes at + 0.5 K). The chart is executed at initialization, so with the default settings it is in CH mode from the first sample and all older tests give the same results. Frost, anti-seizing and summer values are assumptions; Bosch boilers have these functions, the exact values are not in the manual.
 
+<a id="trv"></a>
+
 ### Thermostatic radiator valves (`TRV`, `RadiatorFlow` in `HeatingCircuit`)
 
 The TRV sits in the radiator branch (it throttles the water), its sensor reads the room temperature. The house is a single zone, so one lumped proportional TRV stands for all valves: fully open at `Ttrvset - xptrv`, closed at `Ttrvset` (`xptrv` = 2 K, typical value, assumption; `Ttrvset` = 100 °C = no TRV, default). The radiator flow share is `phi = pump speed x (1 - v) x TRV opening`; it sets the heat taken from the boiler and the mean radiator temperature `Tr + phi (Tf - Tr)/2` (without flow the radiators only give off their stored heat). An automatic bypass is assumed: the pump keeps running and the water that does not pass the radiators returns at the flow temperature, `Tret = Tr + (1 - opening)(Tf - Tr)`. The return temperature reaches the control software through its own NTC model (`SensorRet`, same lag and resolution as the flow sensor); the burner efficiency uses the true value.
 
 Result (fixed flow setpoint 60 °C, outdoor 5 °C, 4 h): without TRVs the room overheats to 23.2 °C, with the TRVs set to 21 °C it stays at 20.5 °C; the return temperature rises from 56.5 to 57.2 °C (bypass water, less condensation). With the TRVs closed the boiler keeps running without a fault; before the return NTC model existed, this case tripped a false plausibility lockout (fault 9: the lagged flow reading against an instant return value).
 
+<a id="modulating-pump"></a>
+
 ### Modulating pump (`PumpSpeed`, Bosch service function 3-d1)
 
 With `pumpmod` = 1 the pump speed in CH mode follows the burner power: `pmin` (0.4, assumption) at `Qmin` and while the burner is off, full speed at `Qmax`; in DHW mode always full speed. With `pumpmod` = 0 (default) the pump runs at full speed when it is on. The water flow in the plant is proportional to the speed; the flow feedback of the chart only says "the pump runs and water flows" (a flow switch closes already at the minimum speed), so the circulation check (fault 10) is not affected. Result at part load (heating curve, outdoor 10 °C, 2 h): return temperature 2.3 K lower (39.2 instead of 41.5 °C), burner efficiency +0.43 % (more condensation), pump electrical energy 93 % lower (power ~ speed³, assumption). The room ends about 0.2 K cooler, so the gas figures are not compared directly.
 
-### Domestic hot water (`DHWController`, `isitici.slx`)
+<a id="dhw"></a>
+
+### Domestic hot water (`DHWController`, `boiler_system.slx`)
 
 - Plant: tap water side of the plate heat exchanger (`Cdhw`), heated through the primary heat exchanger (see the 3-way valve section above).
 - Controller (discrete, Ts = 0.1 s): PI (Kp = 600, Ki = 60, retuned for the two heat exchangers in series) plus flow-proportional feed-forward `cp/60 * ftap * (Tdhwset - Tin)`, output limited to `Qmin ... Qmax`, tracking anti-windup (Kt = 3); burner off at setpoint + 3 K and on again at setpoint - 3 K; flow relay 2.5 / 2.0 L/min.
-- The requirements REQ-DHW-002 ... 004 were re-baselined when hot water moved from the earlier single-node model into `isitici.slx` (see [REQUIREMENTS.md](../requirements/REQUIREMENTS.md)).
+- The requirements REQ-DHW-002 ... 004 were re-baselined when hot water moved from the earlier single-node model into `boiler_system.slx` (see [REQUIREMENTS.md](../requirements/REQUIREMENTS.md)).
 
 ### Minimum modulation
 
 Burner power is either 0 or between `Qmin = Qmax / turndown` and `Qmax` (default turndown 1:10, Qmax = 24 kW).
+
+<a id="diagrams"></a>
 
 ### Diagrams of the model
 

@@ -1,4 +1,4 @@
-// Unit tests of the C++ burner sequence. The scenarios mirror testseq.m / testburner.m
+// Unit tests of the C++ burner sequence. The scenarios mirror test_burner_sequence.m / test_burner.m
 // (REQ-BS-001 ... 030, REQ-BR-001 ... 002).
 #include <gtest/gtest.h>
 

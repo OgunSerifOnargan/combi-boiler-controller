@@ -1,84 +1,134 @@
-# Combi boiler controller
+# Hydronic boiler controller
 
-[![CI](https://github.com/OgunSerifOnargan/combi-boiler-controller/actions/workflows/ci.yml/badge.svg)](https://github.com/OgunSerifOnargan/combi-boiler-controller/actions/workflows/ci.yml)
+[![CI](https://github.com/OgunSerifOnargan/hydronic-boiler-controller/actions/workflows/ci.yml/badge.svg)](https://github.com/OgunSerifOnargan/hydronic-boiler-controller/actions/workflows/ci.yml)
 ![requirements](https://img.shields.io/badge/requirements-85%2F85%20tested-2ea44f)
 ![coverage](https://img.shields.io/badge/line%20coverage-99%25-2ea44f)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C)
 ![firmware](https://img.shields.io/badge/STM32G474-12.8%20KB%20flash-03234B)
 ![Simulink](https://img.shields.io/badge/MATLAB-Simulink%20%2F%20Stateflow-e16737)
 
-> **Note to the reader.** This is the complete control software of a gas combi boiler (heating and instantaneous hot water), built model-first in Simulink/Stateflow and ported by hand to C++17 that compiles unchanged for an STM32 microcontroller. If you have two minutes, look at the [architecture](#architecture), the [verification chain](#how-it-is-verified) and the [case studies](#case-studies). Everything below is checked automatically on every push. Values that are not from a datasheet are marked as assumptions, and the firmware has not run on a real board.
+> **Note to the reader.** This is the complete control software of a gas combi boiler (central heating and instantaneous hot water), built model-first in Simulink/Stateflow and ported by hand to C++17 that compiles unchanged for an STM32 microcontroller. If you have two minutes, look at the [architecture](#architecture), the [verification chain](#how-it-is-verified) and the [case studies](#case-studies). Everything below is checked automatically on every push. Values that are not from a datasheet are marked as assumptions, and the firmware has not run on a real board.
 
-**Contents:** [Architecture](#architecture) · [In numbers](#in-numbers) · [Done and further work](#done-and-further-work) · [How it is verified](#how-it-is-verified) · [Two control layers](#two-control-layers) · [Case studies](#case-studies) · [Firmware](#firmware-and-hardware) · [Run it](#run-it) · [Repository map](#repository-map) · [Limitations](#limitations)
+**Contents:** [Architecture](#architecture) · [In numbers](#in-numbers) · [Done](#done) · [Further work](#further-work) · [How it is verified](#how-it-is-verified) · [Two control layers](#two-control-layers) · [Case studies](#case-studies) · [Firmware](#firmware-and-hardware) · [Run it](#run-it) · [Repository map](#repository-map) · [Limitations](#limitations)
 
 ## Architecture
 
 ![Architecture](docs/architecture.svg)
+
+The flow temperature setpoint comes from one of three methods, chosen by the installer: a [fixed setpoint, weather compensation (heating curve from the outdoor temperature) or room compensation (room temperature controller)](docs/design.md#setpoint-modes). Details of every block: [docs/design.md](docs/design.md).
 
 ## In numbers
 
 | | |
 |---|---|
 | **85** requirements with IDs | every one checked by at least one test ([traceability matrix](requirements/traceability.md)) |
-| **214 641** samples, **41** scenarios | C++ and Simulink give identical outputs in every sample (back-to-back) |
+| **214 641** samples, **41** scenarios | C++ and Simulink give identical outputs in every sample ([back-to-back](docs/verification.md)) |
 | **1 000 000** random samples | the safety rules hold in every one (fuzz test: gas only in ignition/run, all off in lockout, ...) |
 | **99 %** line coverage | of the C++ control software, plus cppcheck and clang-tidy in CI |
-| **12.8 KB** flash, **3.0 KB** RAM | firmware image for an STM32G474, built in CI from the same sources as the PC tests |
-| **5** case studies | energy, comfort, controller tuning, robustness, burner starts |
+| **12.8 KB** flash, **3.0 KB** RAM | firmware image for an STM32G474 (Cortex-M4F), built in CI from the same sources as the PC tests. Small enough for much cheaper chips such as a Cortex-M0+ or a PIC32 ([estimate and options](docs/firmware.md#optimisation)) |
+| **5** case studies | [1 Comfort vs. eco hot water](docs/case_studies.md#cs1) (energy, comfort) · [2 Modulating pump](docs/case_studies.md#cs2) (energy) · [3 PI controller retuning](docs/case_studies.md#cs3) (performance) · [4 Robustness on 24 virtual boilers](docs/case_studies.md#cs4) (stability) · [5 Burner starts at low load](docs/case_studies.md#cs5) (component life) |
 
-## Done and further work
+## Done
 
-**✅ Done**
-
-- Simulink/Stateflow model of the boiler and the house: burner, primary and plate heat exchanger, 3-way valve, radiators with TRVs, pipe to the tap, sensors
-- Two control layers: mode manager (heating, hot water priority, frost, anti-seizing, comfort/eco) and burner sequence (purge, ignition, flame supervision, 11 fault codes)
-- Whole control software in C++17, identical to the model sample by sample
-- Signal layer, 1 ms scheduler and register-level HAL for an STM32G474; firmware built in CI
-- 85 requirements, MIL tests, unit, fuzz, boundary and back-to-back tests, 99 % coverage
+- **Heating** with three setpoint methods (fixed, weather compensation, room compensation), PI control with anti-windup
+- **Hot water** with priority over heating, 3-way valve, PI with flow feed-forward, comfort / eco / eco + demand like the eco button of real combis
+- **Protection functions:** frost protection, pump and valve anti-seizing, pump overrun, 11 fault codes with lockout and reset limit
+- **Whole control software in C++17**, identical to the Simulink model sample by sample, plus signal layer, scheduler and STM32 firmware
+- **Verification:** 85 requirements, MIL tests, unit, fuzz and back-to-back tests, 99 % coverage, CI on every push
 
 <details>
-<summary><b>Show all done items (14 more)</b></summary>
+<summary><b>▼ Show everything that is done (grouped, 23 items): click here</b></summary>
 
-- Heating control: fixed setpoint, heating curve, room cascade; PI with anti-windup and burner hysteresis
-- Hot water control: PI with flow feed-forward, two heat exchangers in series
-- Protection: over-temperature, sensor range and plausibility, STB, water pressure with hysteresis, circulation check, fan check, false flame, reset limit
-- Pump: temperature-dependent overrun (60 ... 120 s), intelligent shutdown (Bosch 3-d2), modulating pump (Bosch 3-d1)
-- 3-way valve that rests at DHW, so the heat stays in the boiler when no heating is wanted
-- Hot water comfort / eco / eco + demand signal, as on the eco button of Bosch combis
-- Room thermostat and summer switch as heating demand
-- Standby heat losses, pipe to the tap with 5 segments, one-day tapping profile
-- Input validation: setpoint limits (scalding), fail-safe values for NaN and broken sensors
-- Requirement traceability matrix, generated and checked in CI
-- Software-in-the-loop tests of the whole firmware chain on fake hardware
-- Five case studies with scripts and figures
-- FMEA-lite with 28 failure modes, including what is not detected
-- Model split into test harness, control software (the MCU code) and plant
+#### Application functions ([design](docs/design.md))
+- Heating setpoint: fixed setpoint, weather compensation (heating curve with outdoor sensor), room compensation (room PI cascade)
+- Heating demand per method: always on, summer switch (off at 20 °C outdoor, on at 18 °C), room thermostat contact
+- Heating PI with tracking anti-windup, burner on/off hysteresis, anti-cycling time
+- Hot water PI with flow feed-forward; hot water has absolute priority; two heat exchangers in series modelled
+- [Mode manager](docs/design.md#mode-manager): Standby, CH, DHW, **frost protection** (pump and burner at low flow temperature), **anti-seizing** (pump and 3-way valve moved after 24 h idle), **preheat** (comfort / eco / eco + demand)
+- 3-way valve rests at the hot water side, so the heat stays in the boiler when no heating is wanted (found in case study 1)
+- Pump: temperature-dependent overrun (60 ... 120 s), intelligent shutdown (Bosch 3-d2), [modulating pump](docs/design.md#modulating-pump) (Bosch 3-d1)
+
+#### Safety layer ([burner sequence](docs/design.md#burner-sequence))
+- Pre-purge, ignition with flame proving, run, post-purge, wait, lockout
+- Faults: over-temperature, sensor range, ignition failure, flame loss, false flame, fan, water pressure (self-clearing), safety limiter STB, sensor plausibility, no circulation, no-flow warning
+- 1 s debounce, reset only on a rising edge, at most 3 resets, input validation (setpoint limits against scalding, fail-safe values for broken sensors and NaN)
+
+#### Plant model (Simulink)
+- Burner with fan, flame and efficiency against return temperature; primary heat exchanger; NTC sensors with lag and ADC step
+- Radiators with thermostatic radiator valves, bypass, house with 2 h time constant and a daily outdoor cycle
+- Plate heat exchanger, pipe to the tap (5 segments), tap profile of one day, standby heat losses
+- Fault injection: sensor offset, pump failure and glitches, water pressure loss, STB, flame failure, false flame
+
+#### Firmware and hardware ([firmware](docs/firmware.md), [hardware interface](docs/hardware_interface.md))
+- Hardware abstraction layer with a fake (PC) and a register-level STM32G474 implementation
+- Signal layer: NTC table with open/short detection, pressure sensor, debounce, pulse rates (fan tach, flow turbine), fan speed PI
+- Scheduler: 1 ms tick, 10 ms I/O task, 100 ms application task; startup code, linker script, firmware image built in CI
+- Pin map of a reference board, [FMEA-lite with 28 failure modes](docs/hardware_interface.md#fmea) including what is not detected
+
+#### Verification ([verification](docs/verification.md))
+- 85 requirements with IDs and reasons for every limit; [traceability matrix](requirements/traceability.md) generated and checked in CI
+- MIL tests in MATLAB for every requirement; back-to-back C++ against Simulink (41 scenarios)
+- 113 GoogleTest tests: unit, boundary values, input validation, 1 000 000-sample fuzz test of the safety rules, software-in-the-loop on fake hardware
+- CI: release build, AddressSanitizer/UBSan build, coverage, cppcheck, clang-tidy, firmware build
+- [Five case studies](docs/case_studies.md) with scripts and figures
 
 </details>
+<hr>
 
-**🔭 Further work**
+## Further work
 
-- Run the firmware on a real board; display board protocol
-- `float` or fixed-point arithmetic and a Cortex-M0+ (or PIC) target for a cheaper controller ([options](docs/firmware.md))
-- Adaptive or scheduled heating gains for large plant spreads ([case study 4](docs/case_studies.md))
-- Start-up and periodic self-tests of the safety software ("class B")
-- Dry-run protection of the pump and detection of a stuck 3-way valve
+Planned, not done. The five most important:
+
+- Run the firmware on a real board; protocol to the display board
+- Smaller and cheaper controller: `float` or fixed-point arithmetic, Cortex-M0+ or PIC target ([options](docs/firmware.md#optimisation))
+- Pump dry-run protection and detection of a stuck 3-way valve
+- Adaptive or scheduled heating gains for large plant spreads ([case study 4](docs/case_studies.md#cs4))
+- Start-up and periodic self-tests of the safety software (CPU, RAM, flash CRC, clock: "class B" tests)
 
 <details>
-<summary><b>Show all further work (8 more)</b></summary>
+<summary><b>▼ Show all further work (grouped, 27 items): click here</b></summary>
 
-- Minimum pump speed at low load (the modulating pump increases burner starts there, [case study 5](docs/case_studies.md))
-- Comfort hold band relative to the hot water setpoint
-- Faster plate heat exchanger model (`Gphe` is conservative)
-- Time windows for the reset counter and the no-flow warning
-- Flow check during the overrun after a lockout
+#### Safety and diagnostics
+- Pump dry-run protection (no pump start at low water pressure)
+- Detection of a stuck 3-way valve (hot water temperature does not rise in DHW mode)
+- Sensor plausibility also in hot water mode, and for small drifts and the return sensor
+- Flow check during the pump overrun after a lockout
+- Time windows for the reset counter and the no-flow warning (now counted since power-up)
+- STB derived from the true water temperature instead of an injected signal
 - Glitch injection in the Simulink model (short glitches are tested in C++ only)
-- User shift of the heating curve, rate limiter on the power request
-- Multi-zone house, hydraulic balancing, hot water circulation
 
-Full list: [docs/limitations.md](docs/limitations.md)
+#### Control and comfort
+- Minimum pump speed at low load: the modulating pump alone increases burner starts ([case study 5](docs/case_studies.md#cs5))
+- Adaptive or scheduled heating gains for large plant spreads ([case study 4](docs/case_studies.md#cs4))
+- Smooth hand-over from hot water back to heating (heating PI windup, hot primary water to the radiators)
+- Windup handling during the burner start sequence
+- User shift of the heating curve; rate limiter on the power request
+- Comfort hold band relative to the hot water setpoint (now fixed 40 / 45 °C)
+- Frost protection also from the outdoor or room temperature
+
+#### Plant model fidelity
+- Metal node of the heat exchanger (residual heat after the burn), realistic plate heat exchanger transfer (`Gphe` is conservative)
+- Partly blocked circuit, air in the pump, pressure physics of the water circuit
+- Multi-zone house, hydraulic balancing, solar and internal gains
+- Mains temperature sensor and varying inlet temperature
+
+#### Firmware and hardware
+- Run on a real board, measure the worst-case execution time of each task
+- `float` instead of `double` (hardware FPU), checked against Simulink with a tolerance
+- Cortex-M0+ (e.g. STM32G0) or PIC32 target; C port for dsPIC33 or PIC18 ([estimates](docs/firmware.md#optimisation))
+- Fixed-point arithmetic (best done with Simulink Fixed-Point Designer)
+- HAL by templates instead of virtual functions; LTO and `-Os` tuning
+- Start-up and periodic self-tests ("class B"); fault history in non-volatile memory
+- Protocol to the display board
+
+#### Process
+- Check against the standards (EN 298, IEC 60730 and others are not verified here)
+- Hardware-in-the-loop test with the plant model in real time
+
+Full list of known limitations: [docs/limitations.md](docs/limitations.md)
 
 </details>
+<hr>
 
 ## How it is verified
 
@@ -88,54 +138,134 @@ Details: [docs/verification.md](docs/verification.md) (test strategy and all res
 
 ## Two control layers
 
-The **mode manager** decides what the boiler does; the **burner sequence** decides whether the burner may run. Both are Stateflow charts in the model and classes in C++.
+The **mode manager** decides what the boiler does: heat the house, make hot water, protect against frost, move the pump and valve after a long idle time. The **burner sequence** decides whether the burner may run at all and stops it on any fault. Both are Stateflow charts in the model and classes in C++.
 
-| Application layer: mode manager | Safety layer: burner sequence |
+| Application layer: [mode manager](docs/design.md#mode-manager) | Safety layer: [burner sequence](docs/design.md#burner-sequence) |
 |---|---|
 | ![Mode manager](docs/mode_manager.svg) | ![Burner sequence](docs/burner_sequence.svg) |
 
-Details: [docs/design.md](docs/design.md) (model, plant, controllers, all diagrams)
-
 ## Case studies
 
-| | |
-|---|---|
-| **1. Comfort vs. eco hot water.** Comfort costs 11 % more gas for 4 L less water and 40 s less waiting a day; *eco + demand signal* gets most of that for 2 %. Resting the 3-way valve at DHW saved up to 30 % gas. ![](docs/case_dhw_comfort.png) | **3. Retuning the PI controllers.** The old hot water gains made a summer cold start oscillate between 37 and 48 °C; the new ones settle in a minute and reach 45 °C 9 s faster. ![](docs/case_tuning.png) |
-| **4. Robustness, 24 plants with ±30 % parameters.** The optimiser's heating gains were too aggressive on uncertain plants; a robust compromise was adopted (15 → 18 of 24 plants within every limit). | **5. Burner starts vs. comfort.** At low load the anti-cycling time does nothing; a 1:20 burner turndown removes cycling completely, while a modulating pump alone quadruples the starts. ![](docs/case_cycling.png) |
-| **2. Modulating pump.** Return 2.3 K colder, efficiency +0.43 %, pump energy −93 % at part load. | |
+Each study asks one question an engineer would ask about a real boiler, answers it with simulations of the complete model and ends with a decision. Short version here; method, all numbers and assumptions behind the links.
 
-Details, methods and assumptions: [docs/case_studies.md](docs/case_studies.md)
+### 1. Hot water: comfort or eco? *(energy, comfort)* · [details](docs/case_studies.md#cs1)
+
+Combi boilers have an eco button. **Comfort** keeps the boiler hot all day, so hot water comes quickly but gas is burnt even when nobody taps. **Eco** heats only when a tap opens. **Eco + demand** is eco, but a short open-and-close of the tap one minute before a shower starts the heating in advance. We simulated one summer day with 8 draws for each setting, once for a tap next to the boiler and once for a bathroom 15 m away.
+
+![Case study 1](docs/case_dhw_comfort.png)
+
+**Result:** comfort costs 11 % more gas than eco and saves about 4 L of water and 40 s of waiting a day. Eco + demand gives most of that saving for only 2 % more gas. For the distant bathroom the pipe dominates: no setting makes hot water arrive quickly there. On the way we found that letting the 3-way valve rest at the hot water side saves up to 30 % of the hot water gas.
+
+### 2. Modulating pump *(energy)* · [details](docs/case_studies.md#cs2)
+
+A pump that slows down at part load instead of running at full speed: return water 2.3 K colder (more condensation, efficiency +0.43 %) and 93 % less pump electricity.
+
+### 3. Retuning the PI controllers *(performance)* · [details](docs/case_studies.md#cs3)
+
+The controller gains were set by hand early in the project; the model has grown since. An optimiser searched for better gains on the same test scenarios. The hot water controller gained the most: with the old gains a summer cold start never settled (the tap water swung between 37 and 48 °C); with the new gains it settles within a minute.
+
+![Case study 3](docs/case_tuning.png)
+
+### 4. Does the controller still work on a different boiler? *(stability)* · [details](docs/case_studies.md#cs4)
+
+A model is never exact, and real boilers and houses differ from each other. We built **24 virtual boilers**, each with seven plant values (heat exchanger size, water flow, radiator size, house insulation, sensor speed, ...) changed at random by up to ±30 %, and ran the same heating tests on all of them with four different sets of controller gains.
+
+![Case study 4](docs/case_robustness.png)
+
+**Result:** the fastest gains from case study 3 overshoot on many virtual boilers, the old hand-tuned gains are too slow on six. A compromise was adopted: 18 of 24 boilers meet every limit, none is too slow. The remaining six are extreme corners (several values near ±30 % at once); a product would need adaptive gains or tighter tolerances for them.
+
+### 5. Fewer burner starts at low load *(component life)* · [details](docs/case_studies.md#cs5)
+
+Every burner start wears the ignition electrode, gas valve and fan. In spring and autumn the house needs less heat than the smallest burner flame gives, so the burner must switch on and off. We changed one setting at a time and counted the starts per day.
+
+![Case study 5](docs/case_cycling.png)
+
+**Result:** a longer anti-cycling time does nothing here, a wider hysteresis halves the starts, and a burner that can turn down further (1:20) removes the cycling completely. The modulating pump of case study 2 alone makes cycling much worse: at minimum flow the small water volume in the boiler reaches the switch-off temperature within seconds. So the pump must not slow down while the burner is already at its minimum power; this fix is listed under further work.
 
 ## Firmware and hardware
 
 The control software (`boiler::App`) runs inside `BoilerController`: a 1 ms tick, a 10 ms I/O task (ADC averaging, debounce, pulse rates, fan speed PI) and a 100 ms application task. The signal layer converts NTC and pressure readings (with open/short and broken-wire detection), debounces the inputs and measures the fan speed and the hot water flow. The STM32G474 target has a register-level HAL, a C++ startup and a linker script; CI builds the image.
 
-Details: [docs/firmware.md](docs/firmware.md) (incl. options for a cheaper microcontroller, also PIC) · [docs/hardware_interface.md](docs/hardware_interface.md) (signals, pin map, FMEA)
+Details: [docs/firmware.md](docs/firmware.md) (incl. [options for a cheaper microcontroller, also PIC](docs/firmware.md#optimisation)) · [docs/hardware_interface.md](docs/hardware_interface.md) (signals, [pin map](docs/hardware_interface.md#pinmap), [FMEA](docs/hardware_interface.md#fmea))
 
 ## Run it
 
-MATLAB R2026b with Simulink and Stateflow, repository folder as the current folder:
+### 1. Get the code
 
-```matlab
-init_params; testseq      % one test file; all: test_ch_basic, test_ch_step, test_ch_low, test_hc, test_room,
-                          % testdhw, testburner, test_valve, test_mode, test_pump, test_trv
-case_dhw_comfort          % a case study (about 30 min)
-```
-
-C++ (CMake 3.16+, any C++17 compiler; no MATLAB needed, the reference data is in `cpp/refdata/`):
+Install [git](https://git-scm.com/downloads), then in a terminal:
 
 ```bash
-cmake -S cpp -B build && cmake --build build && ctest --test-dir build --output-on-failure
+git clone https://github.com/OgunSerifOnargan/hydronic-boiler-controller.git
+cd hydronic-boiler-controller
 ```
+
+### 2. C++ tests (no MATLAB needed)
+
+Install CMake (3.16 or newer) and a C++17 compiler:
+
+| System | Command |
+|---|---|
+| macOS | `xcode-select --install` and `brew install cmake` |
+| Ubuntu / Debian | `sudo apt install build-essential cmake git` |
+| Windows | Visual Studio 2022 with "Desktop development with C++" (includes CMake); run the commands below in the "Developer PowerShell" |
+
+Then, in the repository folder (GoogleTest is downloaded automatically; the Simulink reference data is in `cpp/refdata/`):
+
+```bash
+cmake -S cpp -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+### 3. Simulink model and MATLAB tests
+
+Needs MATLAB R2026b with Simulink and Stateflow. Open MATLAB, set the current folder to the repository folder, then type in the Command Window:
+
+```matlab
+setup                    % once per session: adds model/, tests/, case_studies/, scripts/ to the path
+init_params              % loads all parameters; run it again before simulating the model by hand
+open_system('boiler_system')   % optional: look at the model
+```
+
+Then run any of the tests below (copy one line, or several). Each prints `PASS` or `FAIL` per requirement and can be run in any order.
+
+```matlab
+test_burner_sequence     % burner sequence and all protection functions with fault injection (REQ-BS)
+test_ch_basic            % heating: cold start to a fixed setpoint, settling, overshoot (REQ-CH-001...004)
+test_ch_step             % heating: setpoint step (REQ-CH-005)
+test_ch_low              % heating at low load: burner cycling, minimum power (REQ-CH-006...008)
+test_hc                  % weather compensation: heating curve against outdoor temperature (REQ-HC)
+test_room                % room compensation: room temperature over 24 h (REQ-RM)
+test_dhw                 % hot water: time to temperature, tap flow steps, priority over heating (REQ-DHW)
+test_burner              % burner gas interface (REQ-BR)
+test_valve               % 3-way valve and plate heat exchanger (REQ-VL)
+test_mode                % mode manager: modes, frost protection, anti-seizing, comfort / eco (REQ-MM)
+test_pump                % modulating pump (REQ-PM)
+test_trv                 % thermostatic radiator valves as a disturbance (REQ-TRV)
+```
+
+Case studies (long simulations; each writes its figure to `docs/`):
+
+```matlab
+case_dhw_comfort         % 1: comfort / eco / eco + demand over one day (about 30 min)
+case_tuning              % 3: optimiser for the PI gains (long: many simulations)
+case_tuning_adopted      % 3: evaluates the adopted gains
+case_robustness          % 4: 24 virtual boilers with +/-30 % plant values
+case_robustness_chscan   % 4: heating gains between the old and the optimised set
+case_cycling             % 5: burner starts at low load (8 settings, 8 h each)
+```
+
+The reference data for the C++ back-to-back tests is regenerated with `export_ref` and `export_app_ref`.
 
 ## Repository map
 
 | Path | Content |
 |---|---|
-| `isitici.slx`, `Controller.slx`, `init_params.m` | Simulink model (test harness, control software, plant) and all parameters |
-| `test*.m` | MIL tests, one `report('REQ-...')` per requirement |
-| `case_*.m`, `plot_case_*.m` | case studies and their figures |
-| `export_ref.m`, `export_app_ref.m` | reference data for the C++ back-to-back tests |
+| `setup.m` | adds the MATLAB folders to the path |
+| `model/` | Simulink model `boiler_system.slx` (test harness, control software, plant), `Controller.slx`, all parameters in `init_params.m` |
+| `tests/` | MIL tests, one `report('REQ-...')` per requirement |
+| `case_studies/` | case study scripts and their figures |
+| `scripts/` | `export_ref.m`, `export_app_ref.m`: reference data for the C++ back-to-back tests |
 | `cpp/include`, `cpp/src` | C++17 control software, signal layer, `BoilerController` |
 | `cpp/tests` | unit, fuzz, boundary, SIL and back-to-back tests (GoogleTest) |
 | `cpp/target/stm32g474` | register-level HAL, startup, linker script, firmware build |
@@ -149,6 +279,6 @@ The most important ones; the full list is in [docs/limitations.md](docs/limitati
 
 - The firmware has not run on a real board; the pin map and register values follow the reference manual.
 - Plant and house values are lumped estimates and assumptions, not measurements.
-- No fixed set of heating gains meets every limit on all ±30 % plant corners (case study 4).
+- No fixed set of heating gains meets every limit on all ±30 % virtual boilers ([case study 4](docs/case_studies.md#cs4)).
 - The plausibility check is not active in hot water mode; a stuck 3-way valve is not detected.
 - No standard compliance is claimed (EN 298, IEC 60730 and others are not verified).

@@ -1,5 +1,5 @@
 // mode_manager.hpp
-// C++ version of the Stateflow chart ModeManager (isitici.slx, Control Software): application layer above
+// C++ version of the Stateflow chart ModeManager (boiler_system.slx, Control Software): application layer above
 // the burner sequence. Decides the mode, picks the power request, commands the 3-way valve and the pump.
 // Called once per control sample (Ts = 0.1 s). The chart is executed at initialization: the constructor
 // enters Standby, the first step() already evaluates the transitions.

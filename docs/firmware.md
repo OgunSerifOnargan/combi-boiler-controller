@@ -20,6 +20,8 @@ cmake -S cpp/target/stm32g474 -B build-fw -DCMAKE_TOOLCHAIN_FILE=cpp/target/stm3
 cmake --build build-fw          # boiler_fw.elf, boiler_fw.bin
 ```
 
+<a id="optimisation"></a>
+
 ## Further optimisation: smaller code, cheaper microcontroller (not implemented)
 
 The firmware uses about 12.8 KB flash and 3.0 KB RAM on the STM32G474 (Cortex-M4F, 512 KB / 128 KB), so most of the chip is unused. In a product the controller board is a cost item, and the choice of the microcontroller is set mainly by the peripherals: 7 ADC channels, 2 counter/timer inputs (fan tach, flow turbine), 2 PWM outputs (fan, pump), 8 GPIO, one UART to the display board, a watchdog. Options, measured where stated, otherwise estimates:

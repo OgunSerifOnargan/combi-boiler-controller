@@ -32,7 +32,7 @@ def main():
             reqs.append(m.group(1))
 
     matlab = {}
-    for f in sorted(ROOT.glob("*.m")):
+    for f in sorted(ROOT.rglob("*.m")):
         text = f.read_text(errors="ignore")
         for rid in set(re.findall(r"report\(\s*'(REQ-[A-Z]+-\d{3})'", text)):
             matlab.setdefault(rid, []).append(f.name)
