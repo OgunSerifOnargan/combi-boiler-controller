@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
+  </defs>
+  <rect width="1200" height="700" fill="#ffffff"/>
+  <text x="470" y="30" text-anchor="middle" font-size="18" font-weight="bold" fill="#222">Combi boiler control software: layers</text>
+
+  <!-- user row -->
+  <rect x="20" y="48" width="900" height="64" rx="10" fill="#f4f4f4" stroke="#999"/>
+  <text x="34" y="68" font-weight="bold" fill="#444">User and installer inputs</text>
+  <g font-size="12.5" fill="#333">
+    <text x="34" y="92">User Panel: CH on/off, DHW on/off, CH setpoint, DHW setpoint</text>
+    <text x="470" y="92">Room thermostat (contact)</text>
+    <text x="660" y="92">Outdoor sensor</text>
+    <text x="790" y="92">Tap (flow sensor)</text>
+  </g>
+
+  <!-- application layer -->
+  <rect x="20" y="128" width="900" height="178" rx="10" fill="#eaf0fa" stroke="#4a6fa5" stroke-width="1.5"/>
+  <text x="34" y="150" font-weight="bold" fill="#2c4a75">Application layer: what the boiler does</text>
+  <g stroke="#4a6fa5" fill="#ffffff" stroke-width="1.2">
+    <rect x="34"  y="164" width="200" height="56" rx="8"/>
+    <rect x="34"  y="232" width="200" height="56" rx="8"/>
+    <rect x="256" y="164" width="200" height="56" rx="8"/>
+    <rect x="256" y="232" width="200" height="56" rx="8"/>
+    <rect x="490" y="164" width="410" height="124" rx="8" stroke-width="2"/>
+  </g>
+  <g text-anchor="middle" fill="#222">
+    <text x="134" y="186" font-weight="bold">Setpoint generator</text><text x="134" y="205" font-size="12">fixed / heating curve / room PI</text>
+    <text x="134" y="254" font-weight="bold">CHDemand</text><text x="134" y="273" font-size="12">summer switch, thermostat</text>
+    <text x="356" y="186" font-weight="bold">CH controller</text><text x="356" y="205" font-size="12">PI, anti-windup, hysteresis</text>
+    <text x="356" y="254" font-weight="bold">DHW controller</text><text x="356" y="273" font-size="12">PI + flow feed-forward</text>
+    <text x="695" y="188" font-weight="bold" font-size="14">ModeManager (Stateflow)</text>
+    <text x="695" y="210" font-size="12.5">Standby · CH · DHW (priority) · Frost · AntiSeize</text>
+    <text x="695" y="232" font-size="12.5">selects Qch or Qdhw, 3-way valve command,</text>
+    <text x="695" y="250" font-size="12.5">pump request (continuous or intelligent shutdown)</text>
+    <text x="695" y="272" font-size="12" fill="#555">REQ-MM-001 ... 008</text>
+  </g>
+  <g stroke="#555" stroke-width="1.3" fill="none" marker-end="url(#a)">
+    <path d="M234,192 L254,192"/>
+    <path d="M456,192 L488,192"/>
+    <path d="M456,260 L488,260"/>
+    <path d="M134,288 L134,298 L474,298 L474,276 L488,276"/>
+  </g>
+
+  <!-- arrow to safety -->
+  <g stroke="#555" stroke-width="1.5" fill="none" marker-end="url(#a)"><path d="M695,288 L695,330"/></g>
+  <text x="705" y="314" font-size="12" fill="#333">Qreq, pumpreq, dhwmode</text>
+
+  <!-- safety layer -->
+  <rect x="20" y="332" width="900" height="112" rx="10" fill="#fbe9e3" stroke="#b5542f" stroke-width="1.5"/>
+  <text x="34" y="354" font-weight="bold" fill="#8a3a1c">Safety layer: may the burner run?</text>
+  <rect x="34" y="364" width="866" height="68" rx="8" fill="#ffffff" stroke="#b5542f" stroke-width="2"/>
+  <g text-anchor="middle" fill="#222">
+    <text x="467" y="386" font-weight="bold" font-size="14">BurnerSequence (Stateflow) = boiler::BurnerSequence (C++17)</text>
+    <text x="467" y="406" font-size="12.5">Idle · PrePurge · Ignition · Run · PostPurge · Wait · Lockout, 11 fault codes, 1 s debounce, reset limit, pump overrun 60 ... 120 s</text>
+    <text x="467" y="424" font-size="12" fill="#555">REQ-BS-001 ... 030 · C++ back-to-back against Simulink: 24 scenarios, 65 424 samples, identical outputs</text>
+  </g>
+
+  <!-- HAL -->
+  <g stroke="#555" stroke-width="1.5" fill="none" marker-end="url(#a)"><path d="M467,444 L467,466"/></g>
+  <rect x="20" y="468" width="900" height="56" rx="10" fill="#f7f7f7" stroke="#888" stroke-dasharray="6 4"/>
+  <text x="34" y="490" font-weight="bold" fill="#444">Hardware abstraction (C++)</text>
+  <text x="34" y="510" font-size="12.5" fill="#333">hal.hpp interface (ADC, pins, PWM, tach, time) + SimHal fake for tests · signal layer (NTC table, pulse counting, PWM) planned</text>
+
+  <!-- plant -->
+  <g stroke="#555" stroke-width="1.5" fill="none" marker-end="url(#a)"><path d="M467,524 L467,546"/></g>
+  <rect x="20" y="548" width="900" height="130" rx="10" fill="#e8f4e8" stroke="#3a8a3a" stroke-width="1.5"/>
+  <text x="34" y="570" font-weight="bold" fill="#2a6a2a">Plant model (Simulink): the boiler and the house</text>
+  <g stroke="#3a8a3a" fill="#ffffff">
+    <rect x="34"  y="582" width="160" height="82" rx="8"/>
+    <rect x="208" y="582" width="160" height="82" rx="8"/>
+    <rect x="382" y="582" width="160" height="82" rx="8"/>
+    <rect x="556" y="582" width="160" height="82" rx="8"/>
+    <rect x="730" y="582" width="170" height="82" rx="8"/>
+  </g>
+  <g text-anchor="middle" font-size="12" fill="#222">
+    <text x="114" y="602" font-weight="bold" font-size="13">Burner</text><text x="114" y="620">gas, efficiency vs Tret</text><text x="114" y="636">fan (tach), flame</text><text x="114" y="652">1:10 modulation</text>
+    <text x="288" y="602" font-weight="bold" font-size="13">Primary HX</text><text x="288" y="620">pump, flow feedback</text><text x="288" y="636">NTC lag + ADC step</text><text x="288" y="652">STB, water pressure</text>
+    <text x="462" y="602" font-weight="bold" font-size="13">3-way valve</text><text x="462" y="620">6 s travel</text><text x="462" y="636">mixed return</text><text x="462" y="652">temperature</text>
+    <text x="636" y="602" font-weight="bold" font-size="13">Radiators + house</text><text x="636" y="620">radiator exponent 1.3</text><text x="636" y="636">house 2 h time constant</text><text x="636" y="652">outdoor day cycle</text>
+    <text x="815" y="602" font-weight="bold" font-size="13">Plate HX + tap</text><text x="815" y="620">instantaneous hot water</text><text x="815" y="636">tap flow steps</text><text x="815" y="652">fault injection</text>
+  </g>
+
+  <!-- verification column -->
+  <rect x="940" y="48" width="240" height="630" rx="10" fill="#fffbea" stroke="#b8952a" stroke-width="1.5"/>
+  <text x="1060" y="72" text-anchor="middle" font-weight="bold" fill="#6b5410">Verification</text>
+  <g font-size="12.5" fill="#222">
+    <text x="956" y="104" font-weight="bold">67 requirements with IDs</text>
+    <text x="956" y="122">CH, HC, RM, DHW, BR, BS, VL, MM</text>
+    <text x="956" y="156" font-weight="bold">MIL tests (MATLAB)</text>
+    <text x="956" y="174">every requirement PASS/FAIL,</text>
+    <text x="956" y="190">fault injection by Step blocks</text>
+    <text x="956" y="224" font-weight="bold">C++ unit tests (GoogleTest)</text>
+    <text x="956" y="242">debounce glitches, edge cases</text>
+    <text x="956" y="276" font-weight="bold">Back-to-back</text>
+    <text x="956" y="294">Simulink reference CSV vs C++,</text>
+    <text x="956" y="310">every sample, every output</text>
+    <text x="956" y="344" font-weight="bold">CI (GitHub Actions)</text>
+    <text x="956" y="362">release + ASan/UBSan build,</text>
+    <text x="956" y="378">-Wall -Wextra -Werror</text>
+    <text x="956" y="412" font-weight="bold">FMEA-lite (28 rows)</text>
+    <text x="956" y="430">what is detected, what is not</text>
+    <text x="956" y="464" font-weight="bold">Assumptions marked</text>
+    <text x="956" y="482">values not from a datasheet</text>
+    <text x="956" y="498">are labelled as assumptions</text>
+  </g>
+</svg>

@@ -2,11 +2,22 @@
 
 [![C++ tests](https://github.com/OgunSerifOnargan/combi-boiler-controller/actions/workflows/ci.yml/badge.svg)](https://github.com/OgunSerifOnargan/combi-boiler-controller/actions/workflows/ci.yml)
 
-A Simulink model of the control software of a combi boiler (heating circuit and domestic hot water), built step by step by hand as a learning and portfolio project. The scope is the control software only: controllers, burner modulation, burner sequence and protection (Stateflow), setpoint generation, requirements and tests. No hardware design.
+Control software for a gas combi boiler (heating and instantaneous hot water): a Simulink/Stateflow model with a
+physical plant, requirement-based tests, and a C++17 port of the safety logic that is checked sample by sample against
+the model. Built by hand as a learning and portfolio project; the scope is the control software, not the hardware.
 
-Everything is built by hand in Simulink and Stateflow and verified by automated model-in-the-loop (MIL) tests with traceable requirement IDs (see `requirements/REQUIREMENTS.md`). Assumptions that are not taken from a datasheet are marked as assumptions in the text.
+![Architecture](docs/architecture.svg)
 
-![Top level of isitici.slx](docs/toplevel.png)
+**At a glance**
+
+- **Two layers like a real boiler controller:** a *mode manager* decides what the boiler does (Standby, heating, hot water with priority, frost protection, anti-seizing of pump and valve); a *burner sequence* decides whether the burner may run (purge, ignition with 3 attempts, flame supervision, 11 fault codes, debounce, reset limit, pump overrun).
+- **A plant that behaves like a boiler:** burner with 1:10 modulation and condensing efficiency, primary heat exchanger, 3-way diverter valve with travel time, radiators and a house with a 2 h time constant, plate heat exchanger for hot water, NTC sensor lag and ADC resolution.
+- **Requirements first:** 67 requirements with IDs (`requirements/REQUIREMENTS.md`), each with a MIL test that prints PASS/FAIL. Faults (flame loss, fan stop, STB, low pressure, pump failure, sensor errors) are injected and the reaction is measured.
+- **C++17 port of the safety layer** (no dynamic memory, no exceptions, `-Werror`), GoogleTest unit tests and a **back-to-back test**: 24 Simulink scenarios, 65 424 samples, every output identical. CI with a release and an ASan/UBSan build.
+- **Hardware awareness:** hardware abstraction interface with a fake for tests, signal table and an FMEA-lite with 28 failure modes, including what is *not* detected (`docs/hardware_interface.md`).
+- **Honest about limits:** values that are not from a datasheet are marked as assumptions; known limitations are listed at the end.
+
+Tools: MATLAB/Simulink/Stateflow R2026b, C++17, CMake, GoogleTest, GitHub Actions.
 
 ## Repository content
 
@@ -65,6 +76,8 @@ Requirements: CMake 3.16 or newer and a C++17 compiler. GoogleTest is downloaded
 ## Design overview
 
 ### Signal flow of the heating circuit (`isitici.slx`)
+
+![Top level of isitici.slx](docs/toplevel.png)
 
 `Outdoor` and `Setpoint Generator` produce the flow temperature setpoint `tset`. A zero-order hold (Ts = 0.1 s) feeds the `Controller`, which requests burner power for heating (`Qch`). The `DHWController` requests power for hot water (`Qdhw`). The `ModeManager` chart (application layer) picks the mode and passes one request on as `Qreq`, sets the 3-way valve and requests the pump. The `BurnerSequence` chart (safety layer) decides whether the burner may run and passes `Qreq` through as `Qout` only in state Run. The `Burner` subsystem turns it into gas power `Qgas` and heat power `Qheat`. The `Plant` returns the flow temperature (through the `Sensor`) and the return temperature `Tret`. The `House Model` returns the room temperature `Troom` to the plant and to the setpoint generator.
 
