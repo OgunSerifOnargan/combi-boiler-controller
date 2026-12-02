@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="620" viewBox="0 0 1100 620" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f6fb0"/></marker>
+  </defs>
+  <rect width="1100" height="620" fill="#ffffff"/>
+  <text x="550" y="28" text-anchor="middle" font-size="17" font-weight="bold" fill="#222">ModeManager (Stateflow, Ts = 0.1 s): application layer, what the boiler does</text>
+  <text x="550" y="50" text-anchor="middle" font-size="12.5" fill="#555">outputs: power request Qreq, 3-way valve vcmd (0 heating, 1 hot water), pump request, mode, dhwmode · DHW has priority from every mode</text>
+
+  <!-- states -->
+  <g stroke-width="1.6">
+    <rect x="440" y="250" width="220" height="96" rx="12" fill="#f3f3f3" stroke="#777"/>
+    <rect x="790" y="250" width="240" height="96" rx="12" fill="#eaf0fa" stroke="#4a6fa5"/>
+    <rect x="440" y="80"  width="220" height="96" rx="12" fill="#e3f3e3" stroke="#3a8a3a"/>
+    <rect x="70"  y="80"  width="240" height="96" rx="12" fill="#fff4e0" stroke="#c98a00"/>
+    <rect x="70"  y="250" width="240" height="96" rx="12" fill="#e9f4fb" stroke="#3c8dbc"/>
+    <rect x="440" y="440" width="220" height="96" rx="12" fill="#f4eefb" stroke="#7a5aa8"/>
+  </g>
+  <g text-anchor="middle" fill="#222">
+    <text x="550" y="276" font-weight="bold">0 Standby</text><text x="550" y="296">no demand · burner off</text><text x="550" y="314">valve rests at DHW</text><text x="550" y="332" fill="#555" font-size="12">(heat stays in the boiler)</text>
+    <text x="910" y="276" font-weight="bold">1 CH (heating)</text><text x="910" y="296">Qreq = heating PI</text><text x="910" y="314">valve CH, pump: continuous</text><text x="910" y="332">or intelligent (Bosch 3-d2)</text>
+    <text x="550" y="106" font-weight="bold">2 DHW (hot water)</text><text x="550" y="126">Qreq = hot water PI</text><text x="550" y="144">valve DHW, pump on</text><text x="550" y="162" fill="#555" font-size="12">no anti-cycling, no min. burn</text>
+    <text x="190" y="106" font-weight="bold">5 Preheat</text><text x="190" y="126">comfort: plate HX &lt;= 40 °C</text><text x="190" y="144">eco + demand: tap &lt; 5 s</text><text x="190" y="162">Qmin until 45 °C</text>
+    <text x="190" y="276" font-weight="bold">3 Frost</text><text x="190" y="296">flow reading &lt;= 5 °C</text><text x="190" y="314">pump on, burner Qmin</text><text x="190" y="332">until 15 °C</text>
+    <text x="550" y="466" font-weight="bold">4 AntiSeize</text><text x="550" y="486">24 h without pump run</text><text x="550" y="504">pump on 20 s, valve to CH</text><text x="550" y="522">and back</text>
+  </g>
+
+  <!-- transitions -->
+  <g stroke="#444" stroke-width="1.4" fill="none" marker-end="url(#a)">
+    <path d="M660,285 L788,285"/>
+    <path d="M788,315 L662,315"/>
+    <path d="M520,250 L520,178"/>
+    <path d="M580,178 L580,248"/>
+    <path d="M310,285 L438,285"/>
+    <path d="M438,315 L312,315"/>
+    <path d="M520,346 L520,438"/>
+    <path d="M580,438 L580,348"/>
+    <path d="M440,300 C380,230 330,200 312,176"/>
+    <path d="M310,128 L438,128"/>
+    <path d="M260,176 C300,230 380,262 438,266"/>
+  </g>
+  <g stroke="#2f6fb0" stroke-width="1.6" fill="none" marker-end="url(#b)">
+    <path d="M900,250 C880,160 760,128 662,128"/>
+    <path d="M660,150 C760,170 860,200 880,248"/>
+  </g>
+  <g font-size="11.5" fill="#333">
+    <text x="724" y="278" text-anchor="middle">CH on and demand</text>
+    <text x="724" y="332" text-anchor="middle">CH off or no demand</text>
+    <text x="512" y="220" text-anchor="end">tap &gt;= 2.5 L/min</text>
+    <text x="588" y="220">tap &lt; 2.0 L/min</text>
+    <text x="374" y="278" text-anchor="middle">frost end</text>
+    <text x="374" y="332" text-anchor="middle">Tflow &lt;= 5 °C</text>
+    <text x="512" y="400" text-anchor="end">24 h idle</text>
+    <text x="588" y="400">after 20 s</text>
+    <text x="392" y="226" text-anchor="middle">comfort</text>
+    <text x="300" y="250" text-anchor="middle">45 °C reached</text>
+    <text x="374" y="120" text-anchor="middle">tap opens</text>
+    <text x="790" y="160" fill="#2f6fb0" text-anchor="middle">tap opens (priority)</text>
+    <text x="830" y="222" fill="#2f6fb0" text-anchor="middle">tap closed, CH demand</text>
+  </g>
+
+  <rect x="740" y="420" width="320" height="170" rx="8" fill="#fffbea" stroke="#b8952a"/>
+  <g font-size="12.5" fill="#222">
+    <text x="756" y="444" font-weight="bold">Inputs</text>
+    <text x="756" y="466">user panel: CH on/off, DHW on/off, setpoints,</text>
+    <text x="756" y="484">eco button (comfort / eco / eco + demand)</text>
+    <text x="756" y="504">heating demand by hcmode: always (fixed setpoint),</text>
+    <text x="756" y="522">summer switch (heating curve), room thermostat</text>
+    <text x="756" y="542">tap flow, flow and hot water temperature</text>
+    <text x="756" y="566" fill="#555">C++: boiler::ModeManager, back-to-back</text>
+    <text x="756" y="582" fill="#555">against this chart (REQ-MM-001 ... 012)</text>
+  </g>
+</svg>
