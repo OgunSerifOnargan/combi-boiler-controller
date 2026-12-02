@@ -83,6 +83,7 @@ A combi boiler has one burner and one primary heat exchanger. A motorised 3-way 
 - `Valve`: the command `vcmd` (Step block `vcmd_step`, later from the mode manager) passes a rate limiter, so the valve needs `tvalve` = 6 s from one end to the other (assumption). While it moves, the flow is split.
 - `Tap`: tap flow `ftap` in L/min (open at `ttapon`, closed at `ttapoff`, `ftapset` = 10 L/min).
 - Plant: radiator branch `Qch = pump (1 - v) mdot cp (Tf - Tr)`; plate heat exchanger `Qphe = pump v Gphe (Tf - Tdhw)` with `Gphe` = 900 W/K (assumption, below `mdot cp` = 1046 W/K); primary node `Chx dTf/dt = Qheat - Qch - Qphe`; tap water node `Cdhw dTdhw/dt = Qphe - ftap cp/60 (Tdhw - Tin)`.
+- Structure inside `Plant`: four subsystems that match the physical parts, `PrimaryHX` (node `Tf`), `HeatingCircuit` (radiator branch and node `Tr`), `PlateHX` (plate heat exchanger and node `Tdhw`) and `ReturnMix` (boiler return).
 - Return temperature to the boiler (chart and burner efficiency): mix of the radiator return and the primary outlet of the plate heat exchanger, `Tpo = Tf - Gphe/(mdot cp) (Tf - Tdhw)`, `Tret = Tr + v (Tpo - Tr)`.
 - With the default `vcmd` = 0 the model behaves exactly as before (all older tests unchanged). The hot water controller and the valve logic are not in `isitici.slx` yet: they come with the mode manager. Until then `dhwplant.slx` keeps the hot water controller.
 
