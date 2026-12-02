@@ -171,7 +171,7 @@ A pump that slows down with the burner power instead of running at full speed. W
 
 ![Case study 2](docs/case_modpump.png)
 
-**Result:** about 75 % less pump electricity with the same room temperature and gas once the house is warm; the heat-up from a cold room is slower (about 0.2 K behind after 1 h). Pump power is modelled conservatively (3 W + 42 W × speed², assumption). An earlier version of this study also claimed a colder return and higher efficiency; that came from a room that ended cooler, and was corrected (see the details).
+**Result:** about 75 % less pump electricity with the same room temperature and gas once the house is warm; the heat-up from a cold room is slower (about 0.3 K behind after 1 h). Pump power is modelled conservatively (3 W + 42 W × speed², assumption). An earlier version of this study also claimed a colder return and higher efficiency; that came from a room that ended cooler, and was corrected (see the details).
 
 ### 3. Retuning the PI controllers *(performance)* · [details](docs/case_studies.md#cs3)
 
