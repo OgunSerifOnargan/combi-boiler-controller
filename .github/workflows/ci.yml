@@ -26,3 +26,27 @@ jobs:
         run: cmake --build build -j 2
       - name: Test (unit tests and back-to-back against the Simulink reference data)
         run: ctest --test-dir build --output-on-failure
+
+  firmware:
+    runs-on: ubuntu-latest
+    name: firmware (STM32G474)
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the ARM GNU toolchain
+        uses: carlosperate/arm-none-eabi-gcc-action@v1
+        with:
+          release: '13.2.Rel1'
+      - name: Configure
+        run: >
+          cmake -S cpp/target/stm32g474 -B build-fw -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_TOOLCHAIN_FILE=${{ github.workspace }}/cpp/target/stm32g474/arm-none-eabi.cmake
+      - name: Build (same application sources as the PC tests) and report flash/RAM use
+        run: cmake --build build-fw
+      - name: Upload the firmware image
+        uses: actions/upload-artifact@v4
+        with:
+          name: boiler_fw
+          path: |
+            build-fw/boiler_fw.elf
+            build-fw/boiler_fw.bin
+            build-fw/boiler_fw.map
