@@ -1,5 +1,7 @@
 #include "boiler_controller.hpp"
 
+#include <cmath>
+
 namespace boiler {
 
 BoilerController::BoilerController(Hal& hal, const AppParams& app, const BoardParams& board)
@@ -61,7 +63,7 @@ void BoilerController::appTask() {
         const unsigned c = static_cast<unsigned>(ch);
         const uint16_t last = adcHist_[c][(adcPos_ + kAdcAvg - 1) % kAdcAvg];
         if (last >= NtcConverter::kRawOpen || last <= NtcConverter::kRawShort) return NtcConverter::toCelsius(last);
-        return NtcConverter::toCelsius(static_cast<uint16_t>(adc(ch) + 0.5));
+        return NtcConverter::toCelsius(static_cast<uint16_t>(std::lround(adc(ch))));
     };
     in_.Tsens = t(AdcChannel::FlowNtc);
     in_.Tflow = t(AdcChannel::FlowSafetyNtc);
@@ -69,7 +71,7 @@ void BoilerController::appTask() {
     in_.Tdhw = t(AdcChannel::DhwNtc);
     in_.Toutdoor = t(AdcChannel::OutdoorNtc);
     in_.Troom = t(AdcChannel::RoomNtc);
-    in_.pwater = PressureConverter::toBar(static_cast<uint16_t>(adc(AdcChannel::WaterPressure) + 0.5), &pFault_);
+    in_.pwater = PressureConverter::toBar(static_cast<uint16_t>(std::lround(adc(AdcChannel::WaterPressure))), &pFault_);
 
     in_.flameok = flame_.state() ? 1.0 : 0.0;
     in_.stb = stb_.state() ? 1.0 : 0.0;
@@ -83,7 +85,7 @@ void BoilerController::appTask() {
     hal_.writePin(DigitalOut::GasValve, out_.seq.gas > 0);
     hal_.writePin(DigitalOut::Ignitor, out_.seq.ignitor > 0);
     hal_.writePin(DigitalOut::Pump, out_.seq.pump > 0);
-    hal_.setPwm(PwmChannel::Pump, static_cast<uint16_t>(out_.pumpspd * 1000.0 + 0.5));
+    hal_.setPwm(PwmChannel::Pump, static_cast<uint16_t>(std::lround(out_.pumpspd * 1000.0)));
     hal_.writePin(DigitalOut::ValveDhw, out_.mode.vcmd >= 0.5);
 }
 

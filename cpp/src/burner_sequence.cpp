@@ -142,7 +142,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
     // otherwise while there is a heat request, and for the overrun time after the gas was closed
     // (at least tpomin, then until Tflow - Tret < dTpo, at most tpumpoverrun)
     if (s == State::Ignition || s == State::Run) { npo_ = 0; nDTo_ = 0; }
-    else overrunCount(in, true);
+    else { overrunCount(in, true); }
     out_.pump = (in.pumpreq > 0 || in.Qreq > 0 || npo_ < ticksFor(p_.tpumpoverrun)) ? 1.0 : 0.0;
     rstprev_ = in.rst;
 

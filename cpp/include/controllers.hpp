@@ -7,6 +7,8 @@
 // All run at the control sample time Ts = 0.1 s; the room PI of the setpoint generator runs at Tsr = 1 s.
 #pragma once
 
+#include <cmath>
+
 #include "control_blocks.hpp"
 
 namespace boiler {
@@ -45,7 +47,7 @@ struct ControlParams {
 class SetpointGenerator {
 public:
     explicit SetpointGenerator(const ControlParams& p)
-        : p_(p), pi_(p.Kpr, p.Kir, p.Ktr, p.Tsr), every_(static_cast<long>(p.Tsr / p.Ts + 0.5)) {}
+        : p_(p), pi_(p.Kpr, p.Kir, p.Ktr, p.Tsr), every_(std::lround(p.Tsr / p.Ts)) {}
 
     // tsetch: setpoint of the user panel (hcmode 1)
     double step(double tsetch, double Toutdoor, double Troom) {

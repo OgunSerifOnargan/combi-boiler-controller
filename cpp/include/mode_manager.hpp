@@ -5,9 +5,11 @@
 // enters Standby, the first step() already evaluates the transitions.
 #pragma once
 
+#include <cstdint>
+
 namespace boiler {
 
-enum class Mode : int { Standby = 0, Ch = 1, Dhw = 2, Frost = 3, AntiSeize = 4, Preheat = 5 };
+enum class Mode : uint8_t { Standby = 0, Ch = 1, Dhw = 2, Frost = 3, AntiSeize = 4, Preheat = 5 };
 
 struct ModeParams {
     double Ts      = 0.1;      // s

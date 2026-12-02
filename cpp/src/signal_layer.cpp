@@ -1,5 +1,7 @@
 #include "signal_layer.hpp"
 
+#include <cmath>
+
 #include "control_blocks.hpp"
 
 namespace boiler {
@@ -31,7 +33,7 @@ double NtcConverter::toCelsius(uint16_t raw) {
 double PressureConverter::toBar(uint16_t raw, bool* sensorFault) {
     const double frac = raw / 4095.0;
     const bool bad = frac < 0.05 || frac > 0.95;
-    if (sensorFault) *sensorFault = bad;
+    if (sensorFault != nullptr) { *sensorFault = bad; }
     if (bad) return 0.0;                                   // fail-safe: no pressure -> burner blocked
     return clamp((frac - 0.10) / 0.80 * 4.0, 0.0, 4.0);
 }
@@ -49,7 +51,7 @@ uint16_t FanControl::step(bool fanOn, double Qout, double rpm) {
     const double duty = clamp(u, 0.0, 1000.0);
     // integrate only while not saturated in the direction of the error (conditional anti-windup)
     if (!((u >= 1000.0 && e > 0) || (u <= 0.0 && e < 0))) integ_ += p_.Ki * e * p_.Ts;
-    return static_cast<uint16_t>(duty + 0.5);
+    return static_cast<uint16_t>(std::lround(duty));
 }
 
 }  // namespace boiler
