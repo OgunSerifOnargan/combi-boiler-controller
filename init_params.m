@@ -191,3 +191,10 @@ nas       = round(tas/Tsch);   % -, anti-seizing idle time in chart samples (cha
 pumpmod   = 0;       % -, 0 = pump at full speed when on, 1 = speed proportional to the burner power in CH mode
 pmin      = 0.4;     % -, minimum pump speed (fraction of the full flow), assumption (Bosch 3-d3/3-d4 set the limits)
 Ppump     = 45;      % W, electrical power of the pump at full speed, assumption (high-efficiency circulator)
+
+%% ===== thermostatic radiator valves (HeatingCircuit in Plant Model) =====
+% proportional TRV: fully open at Ttrvset - xptrv, closed at Ttrvset (room temperature); one lumped valve for the house.
+% An automatic bypass is assumed: when the TRVs close, the pump keeps running, only the radiator share of the flow drops.
+Ttrvset   = 100;     % degC, TRV setting; 100 = no TRV (always fully open, default)
+xptrv     = 2;       % K, proportional band of the TRV (typical value, assumption)
+trvmin    = 0;       % -, minimum opening (0 = can close completely)

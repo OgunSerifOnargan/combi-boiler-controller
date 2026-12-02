@@ -97,6 +97,17 @@ PumpSpeed block in the Control Software (Bosch service function 3-d1: pump outpu
 | REQ-PM-004 | The minimum speed causes no circulation fault (the flow switch closes at the minimum flow). | test_pump.m |
 | REQ-PM-005 | At part load (heating curve, outdoor 10 °C, 2 h) the modulating pump lowers the mean return temperature by at least 1 K, does not lower the burner efficiency and halves the pump energy at least. | test_pump.m |
 
+## Thermostatic radiator valves (TRV)
+
+One lumped proportional TRV in the radiator branch (`xptrv` = 2 K, assumption), automatic bypass. Scenario: fixed flow setpoint 60 °C, outdoor 5 °C, 4 h.
+
+| ID | Requirement | Test |
+|---|---|---|
+| REQ-TRV-001 | The TRVs limit the room temperature: with the TRVs set to 21 °C the room stays between 21 - `xptrv` and 21 °C, while without TRVs it exceeds 22.5 °C. | test_trv.m |
+| REQ-TRV-002 | With closed TRVs the boiler return temperature is the bypass water (flow temperature) within 0.2 K. | test_trv.m |
+| REQ-TRV-003 | Partly or fully closed TRVs cause no fault and no lockout (the return temperature reaches the control software through an NTC with the same lag as the flow NTC). | test_trv.m |
+| REQ-TRV-004 | Without radiator flow the radiators give off only their stored heat: the room cools like an unheated house within 0.5 K. | test_trv.m |
+
 ## Burner interface (BR)
 
 Gas power Qgas = Qreq / etanom (etanom = 0.975), limited to Qgasmax = 24.6 kW. Heat power Qheat = eta(Tret) * Qgas with eta from a lookup over the return temperature (1.02 at 30 °C, 0.975 at 55 °C and 80 °C). Tolerance of the gas power check: 1 W.

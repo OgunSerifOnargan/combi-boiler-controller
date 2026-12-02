@@ -34,6 +34,7 @@ Tools: MATLAB/Simulink/Stateflow R2026b, C++17, CMake, GoogleTest, GitHub Action
 | `test_room.m` | MIL test, room temperature control over 24 h, REQ-RM-001 ... 003 |
 | `testdhw.m` | MIL test, domestic hot water through the mode manager, REQ-DHW-001 ... 007 |
 | `test_pump.m` | MIL test, modulating pump (Bosch 3-d1), REQ-PM-001 ... 005 |
+| `test_trv.m` | MIL test, thermostatic radiator valves as a disturbance, REQ-TRV-001 ... 004 |
 | `test_mode.m` | MIL test, mode manager (Standby, CH, DHW priority, frost protection, anti-seizing, heating demand), REQ-MM-001 ... 008 |
 | `testburner.m` | MIL test, burner gas interface, REQ-BR-001 ... 002 |
 | `test_valve.m` | MIL test, 3-way diverter valve and plate heat exchanger, REQ-VL-001 ... 005 |
@@ -61,6 +62,7 @@ testburner           % burner gas interface
 test_valve           % 3-way valve and plate heat exchanger
 test_mode            % mode manager
 test_pump            % modulating pump
+test_trv             % thermostatic radiator valves
 testseq              % burner sequence and protection (fault injection)
 ```
 
@@ -186,6 +188,12 @@ The mode manager sits above the burner sequence: it decides what the boiler does
 
 Frost protection, anti-seizing and hot water also work with the heating switched off (`chen` = 0). Inputs: `User Panel` (Step blocks `chen`, `dhwen`, CH setpoint `tsetch`, hot water setpoint `Tdhwset`) and `CHDemand`: `chdem` is 1 in `hcmode` 1, a summer switch on the outdoor temperature in `hcmode` 2 (no demand at >= 20 °C, demand again at <= 18 °C) and a room thermostat contact in `hcmode` 3 (opens at `Troomset` + 1.0 K, closes at + 0.5 K). The chart is executed at initialization, so with the default settings it is in CH mode from the first sample and all older tests give the same results. Frost, anti-seizing and summer values are assumptions; Bosch boilers have these functions, the exact values are not in the manual.
 
+### Thermostatic radiator valves (`TRV`, `RadiatorFlow` in `HeatingCircuit`)
+
+The TRV sits in the radiator branch (it throttles the water), its sensor reads the room temperature. The house is a single zone, so one lumped proportional TRV stands for all valves: fully open at `Ttrvset - xptrv`, closed at `Ttrvset` (`xptrv` = 2 K, typical value, assumption; `Ttrvset` = 100 °C = no TRV, default). The radiator flow share is `phi = pump speed x (1 - v) x TRV opening`; it sets the heat taken from the boiler and the mean radiator temperature `Tr + phi (Tf - Tr)/2` (without flow the radiators only give off their stored heat). An automatic bypass is assumed: the pump keeps running and the water that does not pass the radiators returns at the flow temperature, `Tret = Tr + (1 - opening)(Tf - Tr)`. The return temperature reaches the control software through its own NTC model (`SensorRet`, same lag and resolution as the flow sensor); the burner efficiency uses the true value.
+
+Result (fixed flow setpoint 60 °C, outdoor 5 °C, 4 h): without TRVs the room overheats to 23.2 °C, with the TRVs set to 21 °C it stays at 20.5 °C; the return temperature rises from 56.5 to 57.2 °C (bypass water, less condensation). With the TRVs closed the boiler keeps running without a fault; before the return NTC model existed, this case tripped a false plausibility lockout (fault 9: the lagged flow reading against an instant return value).
+
 ### Modulating pump (`PumpSpeed`, Bosch service function 3-d1)
 
 With `pumpmod` = 1 the pump speed in CH mode follows the burner power: `pmin` (0.4, assumption) at `Qmin` and while the burner is off, full speed at `Qmax`; in DHW mode always full speed. With `pumpmod` = 0 (default) the pump runs at full speed when it is on. The water flow in the plant is proportional to the speed; the flow feedback of the chart only says "the pump runs and water flows" (a flow switch closes already at the minimum speed), so the circulation check (fault 10) is not affected. Result at part load (heating curve, outdoor 10 °C, 2 h): return temperature 2.3 K lower (39.2 instead of 41.5 °C), burner efficiency +0.43 % (more condensation), pump electrical energy 93 % lower (power ~ speed³, assumption). The room ends about 0.2 K cooler, so the gas figures are not compared directly.
@@ -261,6 +269,7 @@ cmake --build build-fw          # boiler_fw.elf, boiler_fw.bin
 | Plate heat exchanger, valve on hot water, tap 10 L/min, heating controller holds the flow at about 58.5 °C | Tdhw 39.49 °C = steady-state formula (39.49 °C); return temperature = primary outlet of the plate heat exchanger (error 0.0000 K); 600 ... 900 s burner heat 5.08 MJ = tap water + stored heat 5.08 MJ (no heat to the radiators) |
 | Tap open with the valve on heating | tap water is not heated, falls to the mains temperature 15.00 °C |
 | Modulating pump (pumpmod = 1, part load) | speed = pmin + (1 - pmin) × power fraction (error 4e-4), pmin with the burner off, full speed in DHW mode, no circulation fault; return 2.29 K lower, efficiency +0.43 %, pump energy -93 % |
+| TRVs (fixed setpoint 60 °C, outdoor 5 °C, 4 h) | room 23.24 °C without TRVs, 20.48 °C with TRVs at 21 °C; TRVs closed: return = flow temperature (bypass, 0.000 K), no fault, room 9.07 °C (unheated house 8.82 °C) |
 | Burner interface | in Run `Qgas = Qreq/etanom` with 0.000 W deviation (19964 samples), no gas outside Run, peak 24.6 kW |
 | Start sequence | pre-purge 5.0 s, flame proving 1.0 s |
 | Ignition failure | 3 attempts, then lockout, fault 3, no gas |
@@ -303,8 +312,8 @@ cmake --build build-fw          # boiler_fw.elf, boiler_fw.bin
 - **Protection uses the sensor reading:** the over-temperature limit sees the temperature with the 5 s lag of the sensor and the 1 s debounce (lockout at 59.0 s although the true temperature crossed 50 °C at about 52.7 s). A real safety limiter would use an independent sensor: the STB input (fault 8) is that independent path, but here it is injected as a signal and not derived from the true temperature.
 - **Pump has no dry-run protection yet:** the pump command ignores the water pressure; with low water pressure (fault 7) a heat request still starts the pump. A stopped pump is detected by the flow feedback (fault 10) while the burner purges, ignites or runs; during the overrun repeated no-flow only gives warning 11. No flow during the overrun after a lockout is not checked (the Lockout state is outside `Operation`).
 - **Overrun warning count has no time window:** the no-flow events are counted since power-up (Simulink shows three 2 s pump stops with the `pumpglitch` table; the 5 s period and the 0.5 s dip are covered by the C++ unit tests). A real product would probably age the count or store it in the fault history (assumption).
-- **Flow feedback is a model signal:** `flowfb` is the pump command times the health signals (a step and the `pumpglitch` table), so it only covers a pump that stops completely. A partly blocked circuit (reduced flow above the 0.5 threshold), closed radiator valves and air in the pump are not modelled. A real product would use a flow switch, a flow sensor or the speed/power feedback of a modulating pump (assumption); the radiator branch of the plant does not depend on the pump flow.
-- **Pump control is simple:** in CH mode with `pumpctl` = 0 the pump runs all the time (no modulating pump yet); with `pumpctl` = 1 it runs with the heat request (`Qreq > 0`) and for the overrun (60 ... 120 s, ends at a flow-return difference below 3 K). The plant has no separate metal node of the heat exchanger, so the residual heat after the burn (the reason for the 60 s minimum) is not modelled: in the model the difference falls below 3 K within seconds and the overrun normally ends at 60 s. 60 s and 3 K are assumptions; the 120 s maximum is taken from the default of a real boiler (3-d6). A reset after a lockout ends the overrun at once. The radiator heat in the plant does not depend on the pump (only the water transport `Qflow` does).
+- **Flow feedback is a model signal:** `flowfb` is the pump command times the health signals (a step and the `pumpglitch` table), so it only covers a pump that stops completely. A partly blocked circuit (reduced flow above the 0.5 threshold), closed radiator valves and air in the pump are not modelled. A real product would use a flow switch, a flow sensor or the speed/power feedback of a modulating pump (assumption);
+- **Pump control is simple:** in CH mode with `pumpctl` = 0 the pump runs all the time (no modulating pump yet); with `pumpctl` = 1 it runs with the heat request (`Qreq > 0`) and for the overrun (60 ... 120 s, ends at a flow-return difference below 3 K). The plant has no separate metal node of the heat exchanger, so the residual heat after the burn (the reason for the 60 s minimum) is not modelled: in the model the difference falls below 3 K within seconds and the overrun normally ends at 60 s. 60 s and 3 K are assumptions; the 120 s maximum is taken from the default of a real boiler (3-d6). A reset after a lockout ends the overrun at once.
 - **Plausibility check is coarse:** it only catches a flow reading more than 5 K below the return temperature while the burner runs. A smaller drift, or a drift of the return sensor, is not detected. The sensor error is injected as an offset on the reading of the chart (`tfault`, `dfault`); the real water temperature is not changed.
 - **Debounce is not tested in Simulink with a glitch:** the Simulink tests only check the 1 s delay of a lasting fault; the ignoring of short glitches is covered by the C++ unit tests (there is no glitch injection in the model yet).
 - **Reset counter without a time window:** the `nrstmax` = 3 resets are counted since power-up. A real device would also reset the counter after a period without faults.
@@ -316,7 +325,7 @@ cmake --build build-fw          # boiler_fw.elf, boiler_fw.bin
 - **Plate heat exchanger:** the tap is a test input (Step blocks), the hot water temperature is taken without a sensor model. The plate heat exchanger is a single node with a constant transfer coefficient `Gphe` (no flow dependence, no scaling); the pipe to the tap and its dead volume are not modelled.
 - DHW: no flow sensor error or noise model, no transport delay, no preheat mode. The PI is tuned for 8 L/min; after a cold start the overshoot reaches about 3 K, at low load the temperature swings +/-3.5 K (minimum power above the need). The feed-forward uses the hot water setpoint input, but the mains temperature `Tin` is a fixed parameter (no inlet sensor). When the tap closes after a long draw the primary water is hot (about 68 °C) and goes to the radiators; the heating controller then waits until the flow has cooled below its setpoint.
 - The outdoor temperature is a single sine per day; the room model has one lumped capacity and no solar or internal gains.
-- Plant and house parameters are lumped estimates and not measured on real hardware.
+- Plant and house parameters are lumped estimates and not measured on real hardware. The house is a single zone with one lumped TRV; the bypass is ideal (no pipe delay) and there is no hydraulic balancing between radiators.
 
 ## Planned
 
