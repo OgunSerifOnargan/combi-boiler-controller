@@ -27,10 +27,10 @@ struct ControlParams {
     double Troomset = 21.0;   // degC
     double Kpr = 10.0, Kir = 0.002, Ktr = 0.5, Tsr = 1.0;   // room PI
     // heating controller
-    double Kpch = 3000.0, Kich = 6.0, Ktch = 0.005;
+    double Kpch = 3400.0, Kich = 7.3, Ktch = 0.005;
     double Honch = 3.0, Hoffch = 3.0;                 // K, burner on at setpoint - Hon, off at setpoint + Hoff
     // hot water controller
-    double Kpdhw = 600.0, Kidhw = 60.0, Ktdhw = 3.0;
+    double Kpdhw = 1270.0, Kidhw = 230.0, Ktdhw = 3.0;
     double Hon = 3.0, Hoff = 3.0;                     // K
     double flowon = 2.5, flowoff = 2.0;               // L/min
     double ffon = 1.0;                                // 1 = flow feed-forward on

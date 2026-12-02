@@ -261,6 +261,38 @@ Simulation studies with the complete model; every number below comes from a scri
 
 **Question.** What does Bosch service function 3-d1 (pump output proportional to the heat output) bring at part load? **Method.** Heating curve, outdoor 10 °C, 2 h, full speed against modulating (minimum 40 %). **Result.** Return temperature 2.3 K lower (39.2 instead of 41.5 °C), burner efficiency +0.43 % (more condensation), pump electrical energy 93 % lower (assumption: power ~ speed³). The room ends about 0.2 K cooler, so gas is not compared directly.
 
+### 3. Retuning the PI controllers (`case_tuning.m`, `case_tuning_adopted.m`)
+
+**Question.** The gains of the heating and the hot water PI were chosen by hand early in the project; the plant has grown since (standby losses, TRVs, modulating pump, return NTC, plate heat exchanger in series with the primary heat exchanger). How much better can the same controllers do?
+
+**Method.** Simulation-based optimisation (Nelder-Mead on log Kp, log Ki): the cost is the sum of the ITAE of each scenario, normalised by the present gains, plus a penalty of 10 for every violated requirement. Heating: cold start 20 → 60 °C, setpoint step 50 → 65 °C, low load at 35 °C. Hot water: winter tap 8 → 10 L/min, summer cold start. The room PI is not retuned (0.16 K against 0.3 K; every evaluation would be a 24 h run). The optimiser result is adopted only after the robustness check of case study 4.
+
+![PI retuning](docs/case_tuning.png)
+
+| | present | optimiser | **adopted** | limit |
+|---|---|---|---|---|
+| CH gains Kp / Ki | 3000 / 6.0 | 4753 / 13.3 | **3400 / 7.3** | |
+| CH cold start: settling | 367 s | 266 s | **349 s** | 400 s |
+| CH setpoint step: settling / overshoot | 148 s / 0.16 K | 87 s / 0.50 K | **133 s / 0.16 K** | 200 s / 0.5 K |
+| DHW gains Kp / Ki | 600 / 60 | 1273 / 232 | **1270 / 230** | |
+| DHW winter: time to 44.9 °C / overshoot / dip | 33.5 s / 0.49 K / 1.78 K | 23.7 s / 0.61 K / 1.63 K | **24.1 s / 0.58 K / 1.63 K** | 40 s / 1.0 K / 2.0 K |
+| DHW summer cold start: overshoot | 3.0 K, sustained on/off oscillation 37 ... 48 °C | 2.0 K, settles | **2.0 K, settles** | |
+
+**Findings.** The hot water loop gains the most: with the old gains a summer cold start never settled (the burner hysteresis cycled the tap water between 37 and 48 °C, bottom right in the figure); the new gains settle in about one minute and reach 44.9 °C 9 s earlier in winter. For the heating loop the optimiser was too aggressive for an uncertain plant (case study 4), so a compromise a quarter of the way (in log scale) was adopted: settling 5 % and 10 % faster with the old overshoot.
+
+### 4. Robustness against plant uncertainty (`case_robustness.m`, `case_robustness_chscan.m`)
+
+**Question.** Do the requirements still hold when the plant differs from the model? **Method.** Seven parameters at once within ±30 % (Latin hypercube, 24 plants, fixed seed): heat exchanger and radiator capacity, water flow, radiator coefficient, house loss, plate heat exchanger transfer, sensor lag. On every plant: heating cold start and setpoint step, hot water tap with flow step. Then the heating gains are scanned between the present and the optimised set.
+
+| heating gains (Kp / Ki) | plants meeting every heating limit | settling limit missed | overshoot ≥ 0.5 K (worst) |
+|---|---|---|---|
+| present (3000 / 6.0) | 15 / 24 | 6 | 4 (0.78 K) |
+| **adopted (3400 / 7.3)** | **18 / 24** | **0** | 6 (1.30 K) |
+| half way (3776 / 8.9) | 17 / 24 | 0 | 7 (1.78 K) |
+| optimiser (4753 / 13.3) | 15 / 24 | 0 | 9 (2.56 K) |
+
+Hot water with the optimised gains: time limit missed on 0 plants (present gains: 4), flow-step dip limit missed on 3 (present: 7), overshoot limit on 5 in both. No fault on any plant. **Finding:** no fixed gain set meets every limit on all 24 plants; the remaining misses are corner combinations (several parameters near ±30 % at once, e.g. a small heat exchanger with a slow sensor). A product would need adaptive or scheduled gains for such spreads, or tighter tolerances; this is listed under the limitations.
+
 ## Firmware for a microcontroller (STM32G474)
 
 The control software runs unchanged on a Cortex-M4F. `cpp/target/stm32g474` holds the target-specific part only: a

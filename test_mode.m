@@ -10,6 +10,7 @@ g = @(x, t) interp1(x.Time, double(squeeze(x.Data(:, 1))), t, 'previous');
 init_params;
 o = sim('isitici', 'StopTime', '200');
 m = squeeze(o.modelog.Data);
+vCH = max(squeeze(o.vlog.Data));
 report('REQ-MM-001', all(m == 1), sprintf('chen = 1, dhwen = 1, tap closed: mode 1 (CH) in %d of %d samples', sum(m == 1), numel(m)));
 
 % ===== REQ-MM-002: DHW priority: tap open in CH mode -> DHW within 0.2 s, valve to DHW in tvalve; back to CH =====
@@ -90,6 +91,11 @@ ok = ~isempty(iA) && abs(tm(iA) - tas) <= 0.15 && abs(tm(iE) - tm(iA) - tasrun) 
      && sum(diff(double(m == 4)) == 1) == 2;
 report('REQ-MM-008', ok, sprintf('Standby, tas = %d s: AntiSeize at %.1f s for %.1f s, pump on: %d, valve from the rest position (DHW) to %.2f and back to %.2f; %d runs in 700 s', ...
     tas, tm(iA), tm(iE) - tm(iA), pumpOn, vmin, vend, sum(diff(double(m == 4)) == 1)));
+
+% ===== REQ-MM-012: valve rest position DHW in Standby, CH in CH mode (data of the MM-001 and MM-008 runs) =====
+vS = vv(o.vlog.Time > 10 & o.vlog.Time < tas - 1);          % Standby before the anti-seizing run
+report('REQ-MM-012', all(vS == 1) && vend == 1 && vCH == 0, ...
+    sprintf('valve in Standby (heating off) %.2f ... %.2f (rest position DHW = 1), in CH mode max %.2f', min(vS), max(vS), vCH));
 
 % ===== REQ-MM-009: comfort (eco button off): the plate heat exchanger is kept warm without a tap =====
 init_params; chen = 0; chenend = 0; dhwcomfort = 0; dhwcomfortend = 0;

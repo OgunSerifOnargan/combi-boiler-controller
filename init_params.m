@@ -96,8 +96,8 @@ tsetfinal  = 60;     % degC, setpoint after the step
 tstep      = 200;    % s, time of the step
 
 % controller (PID block in Controller.slx)
-Kpch       = 3000;   % W/K, proportional gain (retuned for plant v2)
-Kich       = 6;      % W/(K s), integral gain (retuned for plant v2)
+Kpch       = 3400;   % W/K, proportional gain (case study 3/4, 2026-12-02: retuned, robust compromise; was 3000)
+Kich       = 7.3;    % W/(K s), integral gain (case study 3/4; was 6)
 Ktch       = 0.005;  % tracking (anti-windup) coefficient
 Tsch       = 0.1;    % s, controller sample time
 ndeb       = round(tdeb/Tsch);   % -, debounce time in chart samples (chart parameter)
@@ -139,8 +139,8 @@ cpw       = 4186;    % J/(kg K), specific heat of water
 Tdhwset   = 45;      % degC, hot water setpoint
 flowon    = 2.5;     % L/min, DHW request on (mode manager and DHW controller)
 flowoff   = 2.0;     % L/min, DHW request off
-Kpdhw     = 600;     % W/K, proportional gain (retuned 2026-12-02 for isitici: primary heat exchanger + plate heat exchanger)
-Kidhw     = 60;      % W/(K s), integral gain (retuned, 8 L/min: 44.9 degC in 33 s, overshoot 0.49 K)
+Kpdhw     = 1270;    % W/K, proportional gain (case study 3/4, 2026-12-02: optimised; was 600)
+Kidhw     = 230;     % W/(K s), integral gain (case study 3/4; was 60)
 Ktdhw     = 3;       % tracking coefficient
 ffon      = 1;       % 1 = flow feed-forward on: ffon*cpw/60*ftap*(Tdhwset - Tin) (block G_ff in DHWController)
 Qmaxdhw   = Qmax;    % W

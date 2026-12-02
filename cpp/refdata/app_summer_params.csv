@@ -19,13 +19,13 @@ Kpr,10
 Kir,0.002
 Ktr,0.5
 Tsr,1
-Kpch,3000
-Kich,6
+Kpch,3400
+Kich,7.3
 Ktch,0.005
 Honch,3
 Hoffch,3
-Kpdhw,600
-Kidhw,60
+Kpdhw,1270
+Kidhw,230
 Ktdhw,3
 Hon,3
 Hoff,3
