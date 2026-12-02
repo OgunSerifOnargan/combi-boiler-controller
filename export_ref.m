@@ -7,7 +7,8 @@
 % (also if it stops with an error, once the variable 'cleanup' is cleared).
 
 mdl  = 'isitici';
-blk  = [mdl '/BurnerSequence'];
+blk  = [mdl '/Control Software/BurnerSequence'];
+sys  = get_param(blk, 'Parent');   % the temporary logging blocks go next to the chart
 outdir = fullfile(pwd, 'cpp', 'refdata');
 if ~exist(outdir, 'dir'), mkdir(outdir); end
 
@@ -34,7 +35,7 @@ pos = get_param(blk, 'Position');
 tmpBlocks = {}; tmpLines = [];
 sig = [inN, outN];
 for k = 1:numel(sig)
-    tw = [mdl '/tmp_ref_' sig{k}];
+    tw = [sys '/tmp_ref_' sig{k}];
     add_block('simulink/Sinks/To Workspace', tw, 'VariableName', ['ref_' sig{k}], ...
         'SaveFormat', 'Timeseries', 'SampleTime', '0.1', ...
         'Position', [pos(3)+80, pos(2)-60+30*k, pos(3)+140, pos(2)-40+30*k]);
@@ -46,7 +47,7 @@ for k = 1:numel(sig)
     else
         src = ph.Outport(k - numel(inN));
     end
-    tmpLines(end+1) = add_line(mdl, src, twp.Inport(1)); %#ok<AGROW>
+    tmpLines(end+1) = add_line(sys, src, twp.Inport(1)); %#ok<AGROW>
 end
 cleanup = onCleanup(@() local_cleanup(mdl, tmpLines, tmpBlocks));
 
