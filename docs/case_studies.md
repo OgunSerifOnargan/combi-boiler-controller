@@ -25,7 +25,19 @@ Six simulation studies with the complete model. Every number comes from a script
 
 **Findings.**
 - Comfort saves about 4 L of water and 40 s of waiting per day (tap near the boiler) for 11 % more gas and almost three times the burner starts. *Eco + demand* gets most of that (3.1 L, 27 s) for 2 % more gas: the preheat happens only when it is needed. The water of the demand pulses (2 s at 8 L/min before each shower, 0.5 L a day) is counted as run off; the minute between pulse and shower is not counted as waiting (the user chooses it).
-- Per draw (bottom of the figure): at the tap next to the boiler comfort cuts the wait of the morning shower from 39 to 28 s and of the afternoon hand washes from 28 ... 29 to 20 s. Eco + demand helps exactly where the user gives the signal (the showers: 27 and 16 s instead of 39 and 31 s) and nowhere else, which is why it costs so little gas.
+- The middle chart answers the user's question for one standard case, the morning shower after the night: hot water (40 °C) comes 28 s (comfort), 39 s (eco) or 27 s (eco + demand) after opening the tap next to the boiler, and 43 / 54 / 42 s in the distant bathroom. Eco + demand helps exactly where the user gives the signal (before the showers) and nowhere else, which is why it costs so little gas. Every draw of the day:
+
+  | draw | near: comfort / eco / eco + demand | far: comfort / eco / eco + demand |
+  |---|---|---|
+  | 07:00 shower 8 L/min | 28 / 39 / 27 s | 43 / 54 / 42 s |
+  | 07:30 hand wash 4 L/min, 30 s | 11 / 11 / 11 s | not hot within the draw |
+  | 08:00 hand wash | 13 / 13 / 13 s | not hot within the draw |
+  | 12:30 dishes 6 L/min | 22 / 33 / 33 s | 41 / 53 / 53 s |
+  | 15:00 hand wash | 20 / 28 / 28 s | not hot within the draw |
+  | 18:00 hand wash | 20 / 29 / 29 s | not hot within the draw |
+  | 19:00 dishes | 24 / 23 / 23 s | 42 / 40 / 40 s |
+  | 21:30 shower | 26 / 31 / 16 s | 40 / 46 / 31 s |
+
 - Even in comfort mode the shower waits 26 ... 28 s at the near tap. A real comfort combi gives hot water within a few seconds; in the model the plate heat exchanger transfer `Gphe` is conservative and the 0.5 L pipe has to warm up first (see the limitations), so the absolute times are long, while the differences between the settings are the result of this study.
 - The pipe dominates at a distant tap: with 2 L of pipe a short hand wash at 4 L/min never gets 40 °C within 30 s, whatever the setting. Comfort keeps only the boiler warm, not the pipe.
 - A design decision found on the way: the 3-way valve rests at DHW when no heating is wanted. Before, the valve went back to CH after every draw and the pump overrun pushed the hot primary water into the radiators: the same day cost 4.78 kWh in eco and 7.21 kWh in comfort, against 4.50 and 5.03 kWh with the DHW rest position (both measured with the gains before case study 3).
