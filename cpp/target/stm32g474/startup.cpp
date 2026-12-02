@@ -15,7 +15,7 @@ extern uint32_t _sidata, _sdata, _edata, _sbss, _ebss;
 void __libc_init_array();
 void SysTick_Handler();
 
-[[noreturn]] void Default_Handler() {
+void Default_Handler() noexcept {
     for (;;) {}   // unexpected exception: stop here, the watchdog resets the device (outputs go low)
 }
 
@@ -31,14 +31,14 @@ void SysTick_Handler();
     for (;;) {}
 }
 
-void NMI_Handler() __attribute__((weak, alias("Default_Handler")));
-void HardFault_Handler() __attribute__((weak, alias("Default_Handler")));
-void MemManage_Handler() __attribute__((weak, alias("Default_Handler")));
-void BusFault_Handler() __attribute__((weak, alias("Default_Handler")));
-void UsageFault_Handler() __attribute__((weak, alias("Default_Handler")));
-void SVC_Handler() __attribute__((weak, alias("Default_Handler")));
-void DebugMon_Handler() __attribute__((weak, alias("Default_Handler")));
-void PendSV_Handler() __attribute__((weak, alias("Default_Handler")));
+void NMI_Handler() noexcept __attribute__((weak, alias("Default_Handler")));
+void HardFault_Handler() noexcept __attribute__((weak, alias("Default_Handler")));
+void MemManage_Handler() noexcept __attribute__((weak, alias("Default_Handler")));
+void BusFault_Handler() noexcept __attribute__((weak, alias("Default_Handler")));
+void UsageFault_Handler() noexcept __attribute__((weak, alias("Default_Handler")));
+void SVC_Handler() noexcept __attribute__((weak, alias("Default_Handler")));
+void DebugMon_Handler() noexcept __attribute__((weak, alias("Default_Handler")));
+void PendSV_Handler() noexcept __attribute__((weak, alias("Default_Handler")));
 
 using Vector = void (*)();
 struct VectorTable {
