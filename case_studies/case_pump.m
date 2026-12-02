@@ -6,7 +6,7 @@
 % Room compensation (hcmode 3) keeps the room at its setpoint in every run, so the energy numbers are compared
 % at equal comfort (with the heating curve alone a lower flow would only make the house colder).
 % Two days: spring (outdoor 14 degC, load below the minimum burner power) and winter (0 degC).
-% 10 h simulated, the last 6 h evaluated and scaled to a day. Pump power = Ppump * speed^3 (assumption).
+% 10 h simulated, the last 6 h evaluated and scaled to a day. Pump power = Ppump0 + (Ppump - Ppump0) * speed^npump (3 W + 42 W x speed^2, conservative assumption).
 T_STOP = 10 * 3600; T_EVAL = 4 * 3600;
 V = {
  'full speed',               'pumpmod = 0;'
@@ -27,7 +27,7 @@ for d = 1:numel(Tout)
         g = @(x) squeeze(x.Data); w = @(x) x.Time >= T_EVAL; sc = 24 * 3600 / (T_STOP - T_EVAL);
         s = g(o.Pumpspdlog); q = g(o.Qgaslog); qh = g(o.Qheatlog); tr = g(o.Trlog); tret = g(o.Tretlog);
         ws = w(o.Pumpspdlog); wq = w(o.Qgaslog); wh = w(o.Qheatlog);
-        R(k, :, d) = [trapz(o.Pumpspdlog.Time(ws), Ppump * s(ws).^3) / 3600 * sc, ...
+        R(k, :, d) = [trapz(o.Pumpspdlog.Time(ws), pumppower(s(ws))) / 3600 * sc, ...
                       trapz(o.Qgaslog.Time(wq), q(wq)) / 3.6e6 * sc, min(tr(w(o.Trlog))), max(tr(w(o.Trlog))), ...
                       mean(tret(w(o.Tretlog))), trapz(o.Qheatlog.Time(wh), qh(wh)) / trapz(o.Qgaslog.Time(wq), q(wq)), ...
                       sum(diff(double(q(wq) > 0)) == 1) * sc, max(g(o.Fltlog))];

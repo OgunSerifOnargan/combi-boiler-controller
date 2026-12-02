@@ -35,7 +35,7 @@ Six simulation studies with the complete model. Every number comes from a script
 
 ### 2. Modulating pump (`test_pump.m`, REQ-PM-005)
 
-**Question.** What does Bosch service function 3-d1 (pump output proportional to the heat output) bring? **Method.** Room compensation (the room is held at its setpoint in both runs, so the comparison is at equal comfort), outdoor 0 °C (load about 4 kW, the burner modulates), 6 h, full speed against modulating (minimum 40 %). **Result.** Pump electrical energy 91 % lower (assumption: power ~ speed³), room −0.05 K, gas +0.4 %.
+**Question.** What does Bosch service function 3-d1 (pump output proportional to the heat output) bring? **Method.** Room compensation (the room is held at its setpoint in both runs, so the comparison is at equal comfort), outdoor 0 °C (load about 4 kW, the burner modulates), 6 h, full speed against modulating (minimum 40 %). **Result.** Pump electrical energy 75 % lower, room −0.05 K, gas +0.4 %. Pump power model: 3 W fixed + 42 W × speed² (assumption; see case study 6).
 
 **Correction of an earlier version.** The first version of this study ran with the heating curve at 10 °C and reported a return temperature 2.3 K lower and +0.43 % efficiency. The room ended cooler in that run: the lower flow delivered less heat, so the colder return was not a saving. At equal comfort the return temperature does not change in this model (see case study 6 for the reason). The pump energy saving remains.
 
@@ -115,22 +115,22 @@ Hot water with the optimised gains: time limit missed on 0 plants (present gains
 - 2: a PI controller sets the speed so that the flow-return difference approaches a target `dTpump` (slower when the difference is small);
 - rules 1 and 2 run at full speed while the burner is at its minimum power (case study 5).
 
-**Method.** Room compensation holds the room at 21 °C in every run, so every number is compared at equal comfort (with the heating curve alone a lower flow only makes the house colder, which looks like a gas saving but is not). Spring (outdoor 14 °C, the load is below the minimum burner power) and winter (0 °C, the burner modulates); 10 h simulated, the last 6 h scaled to a day; pump power = 45 W × speed³ (assumption).
+**Method.** Room compensation holds the room at 21 °C in every run, so every number is compared at equal comfort (with the heating curve alone a lower flow only makes the house colder, which looks like a gas saving but is not). Spring (outdoor 14 °C, the load is below the minimum burner power) and winter (0 °C, the burner modulates); 10 h simulated, the last 6 h scaled to a day; pump power = 3 W + 42 W × speed² (assumption: 45 W at full speed and about 3 W at the lowest speed, like the catalogue range of high-efficiency circulators; the ideal affinity law would give speed³, but motor and electronics losses grow at low speed, so the square is a conservative choice; an earlier version with speed³ showed −94 %).
 
 ![Pump speed rule](case_pump.png)
 
 | rule | pump, spring | pump, winter | gas against full speed | burner starts, spring |
 |---|---|---|---|---|
 | full speed | 1080 Wh/day | 1080 Wh/day | | 120 |
-| proportional to power | 588 | 95 | +0.3 / +0.2 % | 116 |
-| ΔT 5 K | 615 | 479 | +0.5 / +0.1 % | 112 |
-| ΔT 10 K | 600 | 69 | +1.2 / +0.2 % | 116 |
-| ΔT 15 K | 593 | 69 | +0.8 / +0.2 % | 116 |
-| **ΔT 10 K, minimum speed 30 %** | **577** | **60** | +0.3 / +0.2 % | 112 |
+| proportional to power | 668 | 272 | +0.3 / +0.2 % | 116 |
+| ΔT 5 K | 695 | 659 | +0.5 / +0.1 % | 112 |
+| ΔT 10 K | 680 | 233 | +1.2 / +0.2 % | 116 |
+| ΔT 15 K | 673 | 233 | +0.8 / +0.2 % | 116 |
+| **ΔT 10 K, minimum speed 30 %** | **644** | **219** | +0.3 / +0.2 % | 112 |
 
 **Findings.**
-- In winter every modulating rule except ΔT 5 K cuts the pump electricity by about 90 % (1080 → 60 ... 95 Wh/day, about 200 kWh over a heating season of 200 days, assumption). In spring the saving is about 45 %: while the burner is on it runs at minimum power, so the low-load rule keeps the pump at full speed.
-- ΔT 5 K is too small a target in winter: the difference is reached only at high flow. Targets of 10 ... 15 K give the same result: the speed then sits at its minimum, which becomes the real limit (30 % instead of 40 % saves a further 10 ... 25 Wh/day). How low it may go depends on the flow switch and on the radiators that must still get water; 30 % is an assumption.
+- In winter every modulating rule except ΔT 5 K cuts the pump electricity by 75 ... 80 % (1080 → 219 ... 272 Wh/day, about 170 kWh over a heating season of 200 days, assumption). In spring the saving is about 40 %: while the burner is on it runs at minimum power, so the low-load rule keeps the pump at full speed. The size of the saving depends mostly on the pump power model (with the ideal speed³ law it would be 94 %); the order of the rules does not.
+- ΔT 5 K is too small a target in winter: the difference is reached only at high flow. Targets of 10 ... 15 K give the same result: the speed then sits at its minimum, which becomes the real limit (30 % instead of 40 % saves a further 14 ... 36 Wh/day). How low it may go depends on the flow switch and on the radiators that must still get water; 30 % is an assumption.
 - Comfort and burner starts are unchanged. Gas changes by at most +1.2 % (spring, ΔT 10 K, about 0.4 kWh/day), of the same order as the electricity saved; the starts in that window differ by one or two, which changes the gas a little, so a part of this is the evaluation window and not the rule.
 - **The return temperature does not change** (57.1 °C in winter for every rule), so there is no extra condensing gain. This is a limit of the model, not a physical result: the radiator is one lumped node and the return equals its temperature, which is set by the heat the radiator must give off. In a real radiator the water cools along the way, and at lower flow it leaves colder. A radiator model with several segments (like the pipe to the tap) would show this; it is listed as further work.
 - Recommended setting: ΔT 10 K with the lowest minimum speed the hydraulics allow. The model default stays at full speed (`pumpmod` = 0) so that all other tests keep their reference; in a product the speed rule is an installer setting.

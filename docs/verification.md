@@ -50,7 +50,7 @@ Scope and limits of the C++ part:
 | 3-way valve, command to hot water at 300 s | travel 6.00 s (limit 6 +/- 0.2 s), monotonic, inside 0 ... 1 |
 | Plate heat exchanger, valve on hot water, tap 10 L/min, heating controller holds the flow at about 58.5 °C | Tdhw 39.49 °C = steady-state formula (39.49 °C); return temperature = primary outlet of the plate heat exchanger (error 0.0000 K); 600 ... 900 s burner heat 5.08 MJ = tap water + stored heat 5.08 MJ (no heat to the radiators) |
 | Tap open with the valve on heating | tap water is not heated, falls to the mains temperature 15.00 °C |
-| Pump speed (pumpmod 1 and 2) | speed = pmin + (1 - pmin) × power fraction (error 4e-4), full speed at minimum burner power, pmin with the burner off, full speed in DHW mode, no circulation fault; at equal comfort pump energy -91 %, room -0.05 K, gas +0.4 %; low load: 9 starts against 10 at full speed; ΔT control: mean difference 5.00 K for a 5 K target |
+| Pump speed (pumpmod 1 and 2) | speed = pmin + (1 - pmin) × power fraction (error 4e-4), full speed at minimum burner power, pmin with the burner off, full speed in DHW mode, no circulation fault; at equal comfort pump energy -75 % (pump power 3 W + 42 W × speed², assumption), room -0.05 K, gas +0.4 %; low load: 9 starts against 10 at full speed; ΔT control: mean difference 5.00 K for a 5 K target |
 | TRVs (fixed setpoint 60 °C, outdoor 5 °C, 4 h) | room 23.24 °C without TRVs, 20.48 °C with TRVs at 21 °C; TRVs closed: return = flow temperature (bypass, 0.000 K), no fault, room 9.07 °C (unheated house 8.82 °C) |
 | Burner interface | in Run `Qgas = Qreq/etanom` with 0.000 W deviation (19964 samples), no gas outside Run, peak 24.6 kW |
 | Start sequence | pre-purge 5.0 s, flame proving 1.0 s |

@@ -65,7 +65,7 @@ The pump speed can follow the burner power, or a controller can hold the tempera
 
 ![Case study 6](docs/case_pump.png)
 
-**Result:** in winter a speed rule cuts the pump electricity by about 90 % (1080 → 60 Wh a day) with the same room temperature, gas and burner starts; in spring by about 45 %. A ΔT target of 10 K with a 30 % minimum speed is the best rule; below 10 K the target is reached only at high flow. The lumped radiator model cannot show the extra condensing gain of a colder return; this is stated as a limit.
+**Result:** in winter a speed rule cuts the pump electricity by about 80 % (1080 → 219 Wh a day) with the same room temperature, gas and burner starts; in spring by about 40 %. Pump power is modelled conservatively as 3 W + 42 W × speed² (assumption; the ideal speed³ law would give 94 %). A ΔT target of 10 K with a 30 % minimum speed is the best rule; below 10 K the target is reached only at high flow. The lumped radiator model cannot show the extra condensing gain of a colder return; this is stated as a limit.
 
 ## Firmware and hardware ([firmware](docs/firmware.md), [hardware interface](docs/hardware_interface.md))
 - Hardware abstraction layer with a fake (PC) and a register-level STM32G474 implementation
@@ -167,7 +167,7 @@ Combi boilers have an eco button. **Comfort** keeps the boiler hot all day, so h
 
 ### 2. Modulating pump *(energy)* · [details](docs/case_studies.md#cs2)
 
-A pump that slows down with the burner power instead of running at full speed: 91 % less pump electricity in winter with the same room temperature and gas. An earlier version of this study also claimed a colder return and higher efficiency; that came from a room that ended cooler, and was corrected (see the details).
+A pump that slows down with the burner power instead of running at full speed: 75 % less pump electricity in winter with the same room temperature and gas. An earlier version of this study also claimed a colder return and higher efficiency; that came from a room that ended cooler, and was corrected (see the details).
 
 ### 3. Retuning the PI controllers *(performance)* · [details](docs/case_studies.md#cs3)
 
