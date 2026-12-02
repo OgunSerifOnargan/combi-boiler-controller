@@ -141,7 +141,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
     // (at least tpomin, then until Tflow - Tret < dTpo, at most tpumpoverrun)
     if (s == State::Ignition || s == State::Run) { npo_ = 0; nDTo_ = 0; }
     else overrunCount(in, true);
-    out_.pump = (p_.chen > 0 || in.Qreq > 0 || npo_ < ticksFor(p_.tpumpoverrun)) ? 1.0 : 0.0;
+    out_.pump = (in.pumpreq > 0 || in.Qreq > 0 || npo_ < ticksFor(p_.tpumpoverrun)) ? 1.0 : 0.0;
     rstprev_ = in.rst;
 
     switch (state_) {
@@ -177,7 +177,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
     case State::Run:
         if (in.flameok <= 0) {
             enterLockout(FaultFlameLoss);
-        } else if ((in.Qreq <= 0 && after(p_.tminon)) || !pok_) {
+        } else if ((in.Qreq <= 0 && (after(p_.tminon) || in.dhwmode > 0)) || !pok_) {
             enterPostPurge();                              // request ends, or the water pressure is lost
         } else {
             // during action
@@ -193,7 +193,7 @@ Outputs BurnerSequence::step(const Inputs& in) {
         break;
 
     case State::Wait:
-        if (after(p_.tminoff)) enterIdle();
+        if (after(p_.tminoff) || in.dhwmode > 0) enterIdle();   // DHW: no anti-cycling wait
         break;
 
     case State::Lockout:

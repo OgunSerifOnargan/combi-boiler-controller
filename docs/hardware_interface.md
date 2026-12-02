@@ -21,13 +21,13 @@ This document describes how the control software in this repository would sit on
  +---------------------------------------------------------------+
 ```
 
-The C++ class `boiler::BurnerSequence` has no hardware access. It only sees `Inputs{Qreq, Tflow, Tret, flameok, rst, fanrpm, pwater, stb, flowfb}` and returns `Outputs{Qout, fan, gas, ignitor, fault, stateid, pump}` once per call to `step()` (0.1 s). The driver layer converts raw values into these signals and the outputs into pin levels. This keeps the logic testable on a PC (unit tests, back-to-back with Simulink) and the hardware dependent code small.
+The C++ class `boiler::BurnerSequence` has no hardware access. It only sees `Inputs{Qreq, Tflow, Tret, flameok, rst, fanrpm, pwater, stb, flowfb, pumpreq, dhwmode}` and returns `Outputs{Qout, fan, gas, ignitor, fault, stateid, pump}` once per call to `step()` (0.1 s). The driver layer converts raw values into these signals and the outputs into pin levels. This keeps the logic testable on a PC (unit tests, back-to-back with Simulink) and the hardware dependent code small.
 
 ## 2. Signals
 
 | Signal in the model | Typical hardware (assumption) | What the driver layer must provide |
 |---|---|---|
-| `pump` | Output to a pump driver (relay, triac or PWM for a modulating pump, assumption); here a 0/1 command; with CH enabled (`chen` = 1) it is on all the time outside Lockout | Safe default when the processor resets, switch-off delay |
+| `pump` | Output to a pump driver (relay, triac or PWM for a modulating pump, assumption); here a 0/1 command; on with the pump request of the mode manager (`pumpreq`), the heat request and the overrun | Safe default when the processor resets, switch-off delay |
 | `flowfb` | Flow switch (reed contact or paddle, digital input), a flow sensor (Hall turbine, pulse frequency) or the speed/power feedback of a modulating pump (PWM feedback); assumption, depends on the product | Conversion to 0/1 (or a flow fraction 0 ... 1, threshold 0.5 in the chart), debounce/filtering, a broken wire must read as "no flow" (fail-safe). In the model: pump command times pump health, delayed by one sample |
 | `stb` | Contact of the hardware limiter (STB, opens when tripped), digital input | Debounce/filtering of the input and inversion so that 1 = tripped |
 | `pwater` | Pressure sensor, usually ratiometric 0.5 ... 4.5 V, ADC (assumption) | Conversion to bar, filtering, detection of a broken sensor wire (voltage outside the valid range) |
@@ -38,7 +38,7 @@ The C++ class `boiler::BurnerSequence` has no hardware access. It only sees `Inp
 | `ignitor` | Spark/hot-surface ignitor output | Safe default off |
 | `Qout` | Modulation of the gas valve or fan speed | Mapping of power to actuator (characteristic curve of the burner) |
 | `rst` | Reset button or bus command | Debounce of the button, one level per call |
-| `v` (`vcmd`) | Motorised 3-way diverter valve (synchronous motor or stepper, end positions; assumption), travel about 6 s | Output to the motor driver, safe default position after a processor reset (product decision), no position feedback assumed: the position is estimated from the travel time |
+| `v` (`vcmd`, from the mode manager) | Motorised 3-way diverter valve (synchronous motor or stepper, end positions; assumption), travel about 6 s | Output to the motor driver, safe default position after a processor reset (product decision), no position feedback assumed: the position is estimated from the travel time |
 | `ftap` | Hot water flow sensor (Hall turbine, pulse frequency proportional to the flow) or a flow switch (reed contact), assumption | Pulse counting and conversion to L/min (like a fan tach), filtering; a broken wire reads as "no flow" (no hot water, safe) |
 | `Tdhw` | NTC at the hot water outlet of the plate heat exchanger, ADC | Same conversion and range check as `Tflow` |
 
@@ -74,7 +74,8 @@ Columns: what fails, what the application sees, what the software does today, an
 | 24 | Hardware limiter (STB) trips | `stb` = 1 | Lockout with fault 8 in the same sample from any state. A reset is ignored while the STB is open; after it has closed a new reset edge releases the lockout | Tested (REQ-BS-019, 020) |
 | 25 | Flow NTC reads far too low while the burner runs | In Run: `Tflow < Tret - dTpl` (5 K) for 1 s | Lockout with fault 9. Tested with an offset of -40 K on the reading; smaller drifts are not detected | Tested (REQ-BS-021) |
 | 26 | Pump stops too early after the burn (residual heat of the heat exchanger boils the standing water, over-temperature or STB trip on the next check) | Small `Tflow - Tret` at the stop (at minimum power about 2.3 K) although the metal is still hot | The overrun runs at least 60 s before the flow-return difference may end it (< 3 K for 1 s), at most 120 s; after faults 1, 2, 8, 9 always 120 s. The residual heat itself is not modelled (no metal node in the plant) | Tested (REQ-BS-023, 029, 030) |
-| 27 | 3-way valve stuck (motor, gear or jammed by scale) | Hot water requested but the tap water does not heat up, or the radiators heat up during hot water | Not detected yet. Planned with the mode manager (plausibility of `Tdhw` against the mode) and the anti-seizing run of the valve | Open |
+| 27 | 3-way valve stuck (motor, gear or jammed by scale) | Hot water requested but the tap water does not heat up, or the radiators heat up during hot water | Not detected yet (possible: plausibility of `Tdhw` against the mode). The anti-seizing run moves the valve after 24 h without pump operation (REQ-MM-008), which reduces the risk of a valve stuck by scale | Open |
+| 28 | Water in the boiler freezes (boiler off in winter, house unheated) | Flow reading <= 5 °C in Standby | Frost mode: pump on, burner at minimum until 15 °C (REQ-MM-007); works with CH and DHW switched off, not when the appliance has no power | Tested (REQ-MM-007) |
 
 ## 4. Where this would go next
 

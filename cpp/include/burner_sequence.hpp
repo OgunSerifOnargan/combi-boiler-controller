@@ -39,8 +39,6 @@ struct Params {
     double dTpo       = 3.0;     // K, after tpomin the overrun ends when Tflow - Tret < dTpo for ndeb samples
     double dTpl       = 5.0;     // K, in Run the flow temperature may be at most this much below the return temperature
     int    nflowwarn  = 3;       // no-flow events with the burner off (pump overrun) since power-up, from this count on warning 11
-    double chen       = 1.0;     // CH enable (user setting): > 0 = heating on, the pump runs all the time outside Lockout;
-                                 // 0 = the pump runs only with the heat request and for the overrun
 };
 
 struct Inputs {
@@ -53,6 +51,8 @@ struct Inputs {
     double pwater  = 0.0;  // bar, water pressure (the driver layer converts the sensor signal)
     double stb     = 0.0;  // > 0: the hardware limiter (STB) has tripped (contact open)
     double flowfb  = 0.0;  // flow feedback of the heating circuit, 0 ... 1 (>= 0.5: water circulates); default 0 = no flow (fail-safe)
+    double pumpreq = 0.0;  // > 0: pump request of the mode manager (CH with continuous pump, DHW, frost, anti-seizing)
+    double dhwmode = 0.0;  // > 0: the mode manager is in DHW mode: no anti-cycling wait and no minimum burn time
 };
 
 struct Outputs {

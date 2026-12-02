@@ -13,15 +13,15 @@ Everything is built by hand in Simulink and Stateflow and verified by automated 
 | File | Purpose |
 |---|---|
 | `init_params.m` | Single parameter file for all models and tests |
-| `isitici.slx` | Heating circuit: outdoor temperature, setpoint generator (3 modes), controller, burner sequence chart, flame model (`Flame` subsystem), burner, thermal plant (two nodes plus the plate heat exchanger of the hot water), 3-way diverter valve (`Valve`), tap (`Tap`), temperature sensor, house model |
+| `isitici.slx` | Heating circuit: outdoor temperature, setpoint generator (3 modes), controller, burner sequence chart, flame model (`Flame` subsystem), burner, thermal plant (two nodes plus the plate heat exchanger of the hot water), 3-way diverter valve (`Valve`), tap (`Tap`), mode manager chart (`ModeManager`), hot water controller (`DHWController`), user panel (`User Panel`), heating demand (`CHDemand`), temperature sensor, house model |
 | `Controller.slx` | Heating controller (model reference) |
-| `dhwplant.slx` | Domestic hot water: flow-through plant and controller |
 | `test_ch_basic.m` | MIL test, heating, REQ-CH-001 ... 004 |
 | `test_ch_step.m` | MIL test, heating setpoint step, REQ-CH-005 |
 | `test_ch_low.m` | MIL test, heating at low load, REQ-CH-006 ... 008 |
 | `test_hc.m` | MIL test, heating curve, REQ-HC-001 ... 004 |
 | `test_room.m` | MIL test, room temperature control over 24 h, REQ-RM-001 ... 003 |
-| `testdhw.m` | MIL test, domestic hot water, REQ-DHW-001 ... 007 |
+| `testdhw.m` | MIL test, domestic hot water through the mode manager, REQ-DHW-001 ... 007 |
+| `test_mode.m` | MIL test, mode manager (Standby, CH, DHW priority, frost protection, anti-seizing, heating demand), REQ-MM-001 ... 008 |
 | `testburner.m` | MIL test, burner gas interface, REQ-BR-001 ... 002 |
 | `test_valve.m` | MIL test, 3-way diverter valve and plate heat exchanger, REQ-VL-001 ... 005 |
 | `testseq.m` | MIL test, burner sequence and protection with fault injection, REQ-BS-001 ... 008, 010 ... 030 |
@@ -46,6 +46,7 @@ test_room            % room temperature control, 24 h
 testdhw              % domestic hot water
 testburner           % burner gas interface
 test_valve           % 3-way valve and plate heat exchanger
+test_mode            % mode manager
 testseq              % burner sequence and protection (fault injection)
 ```
 
@@ -65,10 +66,10 @@ Requirements: CMake 3.16 or newer and a C++17 compiler. GoogleTest is downloaded
 
 ### Signal flow of the heating circuit (`isitici.slx`)
 
-`Outdoor` and `Setpoint Generator` produce the flow temperature setpoint `tset`. A zero-order hold (Ts = 0.1 s) feeds the `Controller`, which requests burner power `Qreq`. The `BurnerSequence` chart decides whether the burner may run and passes `Qreq` through as `Qout` only in state Run. The `Burner` subsystem turns it into gas power `Qgas` and heat power `Qheat`. The `Plant` returns the flow temperature (through the `Sensor`) and the return temperature `Tret`. The `House Model` returns the room temperature `Troom` to the plant and to the setpoint generator.
+`Outdoor` and `Setpoint Generator` produce the flow temperature setpoint `tset`. A zero-order hold (Ts = 0.1 s) feeds the `Controller`, which requests burner power for heating (`Qch`). The `DHWController` requests power for hot water (`Qdhw`). The `ModeManager` chart (application layer) picks the mode and passes one request on as `Qreq`, sets the 3-way valve and requests the pump. The `BurnerSequence` chart (safety layer) decides whether the burner may run and passes `Qreq` through as `Qout` only in state Run. The `Burner` subsystem turns it into gas power `Qgas` and heat power `Qheat`. The `Plant` returns the flow temperature (through the `Sensor`) and the return temperature `Tret`. The `House Model` returns the room temperature `Troom` to the plant and to the setpoint generator.
 
 ```
-tset -> Controller -> Qreq -> BurnerSequence -> Qout -> Burner -> Qheat -> Plant -> Tflow -> Sensor -> Controller / BurnerSequence
+tset -> Controller -> Qch -> ModeManager -> Qreq -> BurnerSequence -> Qout -> Burner -> Qheat -> Plant -> Tflow -> Sensor -> Controller / BurnerSequence
                                   ^  flame, reset            ^ Tret <-----------------+
 ```
 
@@ -80,14 +81,13 @@ The plant has two thermal nodes: the heat exchanger water (`Chx` = 10 kJ/K) and 
 
 A combi boiler has one burner and one primary heat exchanger. A motorised 3-way diverter valve sends the primary water either to the radiators (`v` = 0, heating) or to the primary side of a brazed plate heat exchanger (`v` = 1, hot water); the tap water flows through the other side of the plates and never mixes with the heating water.
 
-- `Valve`: the command `vcmd` (Step block `vcmd_step`, later from the mode manager) passes a rate limiter, so the valve needs `tvalve` = 6 s from one end to the other (assumption). While it moves, the flow is split.
+- `Valve`: the command `vcmd` of the mode manager passes a rate limiter (discrete, Ts = 0.1 s), so the valve needs `tvalve` = 6 s from one end to the other (assumption). While it moves, the flow is split.
 - `Tap`: tap flow `ftap` in L/min (open at `ttapon`, closed at `ttapoff`, `ftapset` = 10 L/min).
 - Plant: radiator branch `Qch = pump (1 - v) mdot cp (Tf - Tr)`; plate heat exchanger `Qphe = pump v Gphe (Tf - Tdhw)` with `Gphe` = 900 W/K (assumption, below `mdot cp` = 1046 W/K); primary node `Chx dTf/dt = Qheat - Qch - Qphe`; tap water node `Cdhw dTdhw/dt = Qphe - ftap cp/60 (Tdhw - Tin)`.
 ![Plant](docs/plant.png)
 
 - Structure inside `Plant`: four subsystems that match the physical parts, `PrimaryHX` (node `Tf`), `HeatingCircuit` (radiator branch and node `Tr`), `PlateHX` (plate heat exchanger and node `Tdhw`) and `ReturnMix` (boiler return).
 - Return temperature to the boiler (chart and burner efficiency): mix of the radiator return and the primary outlet of the plate heat exchanger, `Tpo = Tf - Gphe/(mdot cp) (Tf - Tdhw)`, `Tret = Tr + v (Tpo - Tr)`.
-- With the default `vcmd` = 0 the model behaves exactly as before (all older tests unchanged). The hot water controller and the valve logic are not in `isitici.slx` yet: they come with the mode manager. Until then `dhwplant.slx` keeps the hot water controller.
 
 ### Temperature sensor
 
@@ -128,7 +128,8 @@ Fault management:
 - **Fan monitoring:** the fan speed `fanrpm` (the driver layer turns the tach pulses into rpm) must be at least `rpmok` = 80 % of `rpmnom` at the end of the pre-purge, otherwise the gas is not opened (fault 6). While the gas is open or in the post-purge (Ignition, Run, PostPurge) a speed below `rpmok` for `tdeb` = 1 s (`nFan`) locks the chart with fault 6. PrePurge is not monitored continuously, because the fan is still accelerating there.
 - **Water pressure:** the pressure `pwater` (bar, converted by the driver layer) must stay inside the band `pstopmin` = 0.5 ... `pstopmax` = 2.8 bar. Outside it for `tdeb` = 1 s (`nP`) the flag `pok` goes to 0: the burner does not start (Idle), a start in the pre-purge is cancelled, and a burner that is running is shut down at once (PostPurge, gas closed, even before `tminon`). `pok` returns to 1 only inside the narrower start band `pstartmin` = 0.8 ... `pstartmax` = 2.5 bar (hysteresis). This is a blocking condition, not a lockout: output `fault` shows 7 while the pressure is not ok and goes back to 0 with it, no reset is needed (a user refills the circuit). The values are assumptions for a sealed heating circuit with a safety valve at about 3 bar, not product data.
 - **Hardware limiter (STB):** the contact of the independent hardware limiter is an input of the chart (`stb`, 1 = tripped). It locks the chart at once (fault 8, from every state, no debounce) and, in contrast to the other faults, a reset is ignored while the STB is still open: the lockout is released only by a rising edge of the reset input after the STB has closed. This is the path that does not depend on the NTC, so a sensor error that hides an over-temperature is still caught.
-- **Pump command and CH enable:** the user setting `chen` (CH enable, 1 = heating on, default) keeps the pump running in every state of `Operation`, also in Idle and Wait without a heat request. The flow sensor sits in the boiler, so without circulation it only sees the water standing in the boiler, which cools slowly; the controller would then miss that the radiators have cooled down and not restart the burner. With `chen` = 0 the pump runs only with the heat request (`Qreq > 0`) and for the overrun after the gas was closed: at least `tpomin` = 60 s (carries the residual heat of the heat exchanger away), then until `Tflow - Tret` < `dTpo` = 3 K for 1 s, at most `tpumpoverrun` = 120 s. At minimum power the flow-return difference is already about 2.3 K when the gas closes (2.4 kW at 0.25 kg/s), so without the minimum time the pump would stop at once. After a lockout the pump runs the overrun as well (Lockout does not look at `chen`); after the faults 1, 2, 8 and 9 always the full 120 s, because the temperature reading is not trusted or the heat must go. `chen` is a chart parameter for now; it will become an input from a mode manager (CH/DHW enable, demand, 3-way valve).
+- **Pump command:** the pump runs when the mode manager requests it (`pumpreq`), with the heat request (`Qreq > 0`) and for the overrun. In CH mode the mode manager requests the pump all the time when `pumpctl` = 0 (default): the flow sensor sits in the boiler, so without circulation it only sees the water standing in the boiler and would miss that the radiators have cooled down. With `pumpctl` = 1 (like the Bosch service setting 3-d2, "intelligent shutdown") the pump runs only with the heat request and for the overrun after the gas was closed: at least `tpomin` = 60 s (carries the residual heat of the heat exchanger away), then until `Tflow - Tret` < `dTpo` = 3 K for 1 s, at most `tpumpoverrun` = 120 s. At minimum power the flow-return difference is already about 2.3 K when the gas closes (2.4 kW at 0.25 kg/s), so without the minimum time the pump would stop at once. After a lockout the pump runs the overrun as well (Lockout ignores `pumpreq`); after the faults 1, 2, 8 and 9 always the full 120 s, because the temperature reading is not trusted or the heat must go.
+- **DHW mode (`dhwmode` input):** while the mode manager is in DHW mode the anti-cycling wait (`tminoff`) and the minimum burn time (`tminon`) are skipped: the tap water has almost no storage, so the burner must follow the tap at once. The post-purge stays.
 - **No circulation:** the `Pump` subsystem returns a flow feedback `flowfb` (pump command times pump health, delayed by one chart sample like a real flow sensor reading; 1 = water flows). If the pump is commanded on in PrePurge, Ignition or Run and `flowfb` < 0.5 for `tdeb` = 1 s (`nFl`), the chart locks with fault 10. The check compares the feedback with the pump command of the previous sample, so the one-sample delay after switching the pump on does not count. It is not checked in PostPurge, Wait and Idle: the burner is off there and the pump only runs the overrun. A dead pump is found before the gas opens (in the pre-purge); a pump that fails while burning stops the burner within 1.1 s.
 - **No flow during the pump overrun (warning 11):** with the burner off (Idle, PostPurge, Wait) a missing flow is not dangerous, so it does not lock. No flow for `tdeb` = 1 s (`nFo`) counts as one event (`nFoev`), once per no-flow period. From the `nflowwarn` = 3rd event since power-up the fault output shows 11 (a service hint: the pump stops now and then). The burner keeps working; a pump that is really dead is stopped by fault 10 at the next start. The water pressure fault 7 has priority on the output, and a lockout shows its own code. The event count is cleared only by a power cycle, not by a reset (like `nrst`). The `Operation` entry also writes `pump = 0` (the overrun ends there anyway), so after a reset the pump stops in the same sample.
 - **Reset:** the reset acts on a rising edge only (`rst > 0 && rstprev <= 0`), so a reset input that is stuck at 1 does not release the lockout. At most `nrstmax` = 3 resets are accepted since power-up (counter `nrst`, not reset by the chart); after that the lockout is permanent.
@@ -155,13 +156,25 @@ In mode 2 the room drifts when the house is leakier than the curve assumes. In m
 
 `Croom dTroom/dt = UA (T - Troom) - UAh (Troom - Toutdoor)`, `Croom` = 2 MJ/K, `UAh` = 190 W/K (time constant about 2 h). Outdoor temperature: `Toutdoor + Toutamp * sin(2 pi (t - 9 h) / 24 h)`, maximum at 15:00.
 
-### Domestic hot water (`dhwplant.slx`)
+### Mode manager (`ModeManager`, Stateflow, application layer)
 
-- Plant: flow-through heat exchanger, `Cdhw dT/dt = Q - m_dot cp (T - Tin)`, flow-dependent, cold start.
-- Burner request: relay with hysteresis on the flow (on at 2.5 L/min, off at 2.0 L/min).
-- Controller: PI (Kp = 800, Ki = 110) plus flow-proportional feed-forward, output limited to `Qmin ... Qmax`, tracking anti-windup (Kt = 3).
-- Low load: same hysteresis and PI reset as in the heating circuit.
-- Solver: fixed-step (ode1, 0.01 s); the controller runs at Ts = 0.1 s. The DHW model does not use the burner sequence yet.
+The mode manager sits above the burner sequence: it decides what the boiler does, the burner sequence decides whether the burner may run.
+
+| Mode | When | Valve | Pump request | Burner request `Qreq` |
+|---|---|---|---|---|
+| 0 Standby | no demand | CH | 0 | 0 |
+| 1 CH | `chen` and `chdem` | CH | 1 (`pumpctl` = 0) or 0 (`pumpctl` = 1) | `Qch` (heating controller) |
+| 2 DHW | `dhwen` and tap flow >= 2.5 L/min, from every mode (priority); ends below 2.0 L/min | DHW | 1 | `Qdhw` (hot water controller) |
+| 3 Frost | Standby and flow reading <= 5 °C, ends at >= 15 °C | CH | 1 | `Qmin` |
+| 4 AntiSeize | Standby and no pump operation for 24 h | DHW (moves there and back) | 1 for 20 s | 0 |
+
+Frost protection, anti-seizing and hot water also work with the heating switched off (`chen` = 0). Inputs: `User Panel` (Step blocks `chen`, `dhwen`, CH setpoint `tsetch`, hot water setpoint `Tdhwset`) and `CHDemand`: `chdem` is 1 in `hcmode` 1, a summer switch on the outdoor temperature in `hcmode` 2 (no demand at >= 20 °C, demand again at <= 18 °C) and a room thermostat contact in `hcmode` 3 (opens at `Troomset` + 1.0 K, closes at + 0.5 K). The chart is executed at initialization, so with the default settings it is in CH mode from the first sample and all older tests give the same results. Frost, anti-seizing and summer values are assumptions; Bosch boilers have these functions, the exact values are not in the manual.
+
+### Domestic hot water (`DHWController`, `isitici.slx`)
+
+- Plant: tap water side of the plate heat exchanger (`Cdhw`), heated through the primary heat exchanger (see the 3-way valve section above).
+- Controller (discrete, Ts = 0.1 s): PI (Kp = 600, Ki = 60, retuned for the two heat exchangers in series) plus flow-proportional feed-forward `cp/60 * ftap * (Tdhwset - Tin)`, output limited to `Qmin ... Qmax`, tracking anti-windup (Kt = 3); burner off at setpoint + 3 K and on again at setpoint - 3 K; flow relay 2.5 / 2.0 L/min.
+- The requirements REQ-DHW-002 ... 004 were re-baselined when hot water moved from the earlier single-node model into `isitici.slx` (see `requirements/REQUIREMENTS.md`).
 
 ### Minimum modulation
 
@@ -196,9 +209,17 @@ Scope and limits of the C++ part:
 | Room control, 24 h, outdoor 5 °C +/- 4 °C, setpoint 21 °C | room 20.84 ... 21.16 °C (max error 0.16 K), 4 burner starts in 24 h |
 | Room control, house loss +30 % | max room error 0.45 K |
 | Room, curve only (mode 2, for comparison) | max room error 1.97 K (nominal house), 4.63 K (house loss +30 %) |
-| DHW, cold start, feed-forward off | 44.9 °C in 35.7 s, no overshoot, 2.15 K dip at the 8 -> 10 L/min flow step |
-| DHW, cold start, feed-forward on | 44.9 °C in 18.2 s, overshoot 0.08 K, no dip at the flow step |
-| DHW, low load (1.7 kW) | temperature 32 ... 38 °C (setpoint 35 °C), 3 burner starts in 120 s |
+| DHW, tap 8 L/min with CH on, feed-forward on | 44.9 °C in 33.0 s, overshoot 0.50 K, 1.78 K dip at the 8 -> 10 L/min flow step, peak request 24 kW |
+| DHW, feed-forward off | 44.9 °C in 57.0 s, overshoot 0.79 K, 2.70 K dip at the flow step |
+| DHW, cold start (CH off, primary water at room temperature) | 44.9 °C in 44.8 s, overshoot 3.0 K (information, no requirement) |
+| DHW, low load (1.7 kW, summer, CH off) | temperature 31.5 ... 38.0 °C (setpoint 35 °C), 4 burner starts |
+| Mode manager, tap opens in CH mode | DHW mode in the same sample, valve at DHW 6 s later; back to CH when the tap closes, valve back in 6 s, no fault |
+| Mode manager, CH off | Standby: no gas, no pump; hot water still works |
+| Mode manager, DHW off | an open tap does not change the mode, tap water not heated |
+| Heating curve mode, outdoor 22 °C / 10 °C | Standby (summer) / CH |
+| Room thermostat (hcmode 3), room starts at 23 °C | Standby, CH when the room has cooled to 21.50 °C |
+| Frost protection, water at 3 °C, CH and DHW off | Frost mode at once (burner at minimum), Standby at 531 s with the flow reading at 15 °C |
+| Anti-seizing (time scaled: 300 s instead of 24 h) | pump on for 20.0 s, valve to DHW and back |
 | 3-way valve, command to hot water at 300 s | travel 6.00 s (limit 6 +/- 0.2 s), monotonic, inside 0 ... 1 |
 | Plate heat exchanger, valve on hot water, tap 10 L/min, heating controller holds the flow at about 58.5 °C | Tdhw 39.49 °C = steady-state formula (39.49 °C); return temperature = primary outlet of the plate heat exchanger (error 0.0000 K); 600 ... 900 s burner heat 5.08 MJ = tap water + stored heat 5.08 MJ (no heat to the radiators) |
 | Tap open with the valve on heating | tap water is not heated, falls to the mains temperature 15.00 °C |
@@ -224,8 +245,8 @@ Scope and limits of the C++ part:
 | STB opens at 100 s while burning | lockout in the same sample, fault 8, no gas |
 | Reset while the STB is still open | lockout stays (reset ignored). C++ unit test: after the STB has closed, a new rising edge releases it |
 | Flow temperature reads 40 K too low from 100 s (offset on the sensor reading, real water unchanged) | lockout after 1.00 s (debounce), fault 9, no gas |
-| Pump with CH off (`chen` = 0): off at the start, on in PrePurge, Ignition and Run | all samples checked |
-| Pump with CH enabled (`chen` = 1, setpoint 35 °C, 900 s) | on in every sample after the first, also in the 150 s with the burner off after the overrun would have ended |
+| Pump with `pumpctl` = 1 (intelligent pump): off at the start, on in PrePurge, Ignition and Run | all samples checked |
+| Pump with `pumpctl` = 0 (CH mode, setpoint 35 °C, 900 s) | on in every sample after the first, also in the 150 s with the burner off after the overrun would have ended |
 | Burner stop at 35 °C (CH off), gas closed at 552.9 s | flow-return difference 2.3 K at the stop, 0.8 K after 10 s: the pump stops after the minimum overrun, 60.0 s |
 | Flame lost at 300 s, lockout (fault 4, heat request stays) | the pump stops after 60.0 s (small flow-return difference) |
 | Tflow reading +10 K from 555 s in the overrun | the difference stays above 3 K: the pump stops after the maximum, 120.0 s, no fault |
@@ -245,21 +266,21 @@ Scope and limits of the C++ part:
 - **Pump has no dry-run protection yet:** the pump command ignores the water pressure; with low water pressure (fault 7) a heat request still starts the pump. A stopped pump is detected by the flow feedback (fault 10) while the burner purges, ignites or runs; during the overrun repeated no-flow only gives warning 11. No flow during the overrun after a lockout is not checked (the Lockout state is outside `Operation`).
 - **Overrun warning count has no time window:** the no-flow events are counted since power-up (Simulink shows three 2 s pump stops with the `pumpglitch` table; the 5 s period and the 0.5 s dip are covered by the C++ unit tests). A real product would probably age the count or store it in the fault history (assumption).
 - **Flow feedback is a model signal:** `flowfb` is the pump command times the health signals (a step and the `pumpglitch` table), so it only covers a pump that stops completely. A partly blocked circuit (reduced flow above the 0.5 threshold), closed radiator valves and air in the pump are not modelled. A real product would use a flow switch, a flow sensor or the speed/power feedback of a modulating pump (assumption); the radiator branch of the plant does not depend on the pump flow.
-- **Pump control is simple:** with CH enabled the pump runs all the time (no energy saving, no pump stop in summer: that needs the mode manager); with CH off it runs with the heat request (`Qreq > 0`) and for the overrun (60 ... 120 s, ends at a flow-return difference below 3 K). The plant has no separate metal node of the heat exchanger, so the residual heat after the burn (the reason for the 60 s minimum) is not modelled: in the model the difference falls below 3 K within seconds and the overrun normally ends at 60 s. 60 s and 3 K are assumptions; the 120 s maximum is taken from the default of a real boiler (3-d6). A reset after a lockout ends the overrun at once. The radiator heat in the plant does not depend on the pump (only the water transport `Qflow` does).
+- **Pump control is simple:** in CH mode with `pumpctl` = 0 the pump runs all the time (no modulating pump yet); with `pumpctl` = 1 it runs with the heat request (`Qreq > 0`) and for the overrun (60 ... 120 s, ends at a flow-return difference below 3 K). The plant has no separate metal node of the heat exchanger, so the residual heat after the burn (the reason for the 60 s minimum) is not modelled: in the model the difference falls below 3 K within seconds and the overrun normally ends at 60 s. 60 s and 3 K are assumptions; the 120 s maximum is taken from the default of a real boiler (3-d6). A reset after a lockout ends the overrun at once. The radiator heat in the plant does not depend on the pump (only the water transport `Qflow` does).
 - **Plausibility check is coarse:** it only catches a flow reading more than 5 K below the return temperature while the burner runs. A smaller drift, or a drift of the return sensor, is not detected. The sensor error is injected as an offset on the reading of the chart (`tfault`, `dfault`); the real water temperature is not changed.
 - **Debounce is not tested in Simulink with a glitch:** the Simulink tests only check the 1 s delay of a lasting fault; the ignoring of short glitches is covered by the C++ unit tests (there is no glitch injection in the model yet).
 - **Reset counter without a time window:** the `nrstmax` = 3 resets are counted since power-up. A real device would also reset the counter after a period without faults.
 - **Flame signal and reset are test inputs:** there is no flame sensor model. Faults are injected by Step blocks.
 - **Simplified flame model:** the flame appears one sample (0.1 s) after the gas command and goes out one sample after the gas is closed, the flame sensor is ideal. No valve opening and closing time and no ignition delay. No valve feedback, valve proving (leak test) or gas pressure switch: these are usually found on larger burners and are not expected in a domestic combi boiler (see `docs/hardware_interface.md`), so a missing flame is the only evidence that the valve or the ignitor failed. The fan model is simple (first order, stuck fan only, no tach quantisation).
-- **Not implemented:** frost protection, user shift on the heating curve, mode manager, rate limiter on the power request.
+- **Not implemented:** user shift on the heating curve, rate limiter on the power request, comfort/eco preheat of the plate heat exchanger. The mode manager is not ported to C++ yet (only the burner sequence is). Frost protection uses the flow reading only (no outdoor or room frost limit) and is not active in CH or DHW mode (there the boiler heats anyway). Anti-seizing counts the idle time only in Standby. A stuck 3-way valve is not detected.
 - **C++ port covers the burner sequence and the burner gas calculation only;** the PI controller is not ported yet.
 - **Stateflow trial:** the chart was built with a trial licence; `docs/burner_sequence.svg` is the design diagram of the chart, `docs/burner_sequence_chart.png` the printed chart.
 - Robustness against +/-30 % radiator parameters is not verified yet (only +30 % `UAh` of the house is, in `test_room.m`).
-- **Hot water in `isitici.slx` is driven by test inputs:** the valve command and the tap are Step blocks; there is no hot water controller, valve logic or DHW priority in `isitici.slx` yet (mode manager). The plate heat exchanger is a single node with a constant transfer coefficient `Gphe` (no flow dependence, no scaling); the pipe to the tap and its dead volume are not modelled.
-- DHW: no flow sensor error or noise model, no transport delay, no preheat mode. The PI is tuned for 8 L/min; at very low flow the cold-start overshoot reaches about 3 K (gain scheduling is planned).
+- **Plate heat exchanger:** the tap is a test input (Step blocks), the hot water temperature is taken without a sensor model. The plate heat exchanger is a single node with a constant transfer coefficient `Gphe` (no flow dependence, no scaling); the pipe to the tap and its dead volume are not modelled.
+- DHW: no flow sensor error or noise model, no transport delay, no preheat mode. The PI is tuned for 8 L/min; after a cold start the overshoot reaches about 3 K, at low load the temperature swings +/-3.5 K (minimum power above the need). The feed-forward uses the hot water setpoint input, but the mains temperature `Tin` is a fixed parameter (no inlet sensor). When the tap closes after a long draw the primary water is hot (about 68 °C) and goes to the radiators; the heating controller then waits until the flow has cooled below its setpoint.
 - The outdoor temperature is a single sine per day; the room model has one lumped capacity and no solar or internal gains.
 - Plant and house parameters are lumped estimates and not measured on real hardware.
 
 ## Planned
 
-C++ port of the PI controller and the setpoint generator, static analysis (clang-tidy, MISRA-style rules); frost protection; user shift on the heating curve; burner request state machine for the DHW path.
+C++ port of the mode manager (back-to-back like the burner sequence), the PI controllers and the setpoint generator; static analysis (clang-tidy, MISRA-style rules); comfort/eco preheat of the plate heat exchanger (energy vs. waiting time case study); modulating pump; user shift on the heating curve.

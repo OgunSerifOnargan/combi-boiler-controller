@@ -47,7 +47,13 @@ std::vector<Change> run(BurnerSequence& seq, const Params& p, double T, F inputs
 }
 
 Inputs heat(double Qreq = 5000, double Tflow = 40) {
-    Inputs in; in.Qreq = Qreq; in.Tflow = Tflow; in.Tret = Tflow - 10; in.flameok = 1; in.fanrpm = 3000; in.pwater = 1.5; in.flowfb = 1; return in;
+    Inputs in; in.Qreq = Qreq; in.Tflow = Tflow; in.Tret = Tflow - 10; in.flameok = 1; in.fanrpm = 3000; in.pwater = 1.5; in.flowfb = 1;
+    in.pumpreq = 1; return in;   // CH mode with continuous pump (mode manager default)
+}
+
+// same, but without a pump request (intelligent pump: the pump runs only with the heat request and the overrun)
+Inputs heat0(double Qreq = 5000, double Tflow = 40) {
+    Inputs in = heat(Qreq, Tflow); in.pumpreq = 0; return in;
 }
 
 }  // namespace
@@ -338,9 +344,9 @@ TEST(BurnerSequence, PlausibilityIgnoresSmallDifferenceAndOtherStates) {
 
 // REQ-BS-022: the pump is off at the start and runs from the heat request on, in PrePurge, Ignition and Run
 TEST(BurnerSequence, PumpRunsWithTheRequest) {
-    Params p; p.chen = 0; BurnerSequence seq(p);
+    Params p; BurnerSequence seq(p);
     std::vector<Outputs> log;
-    run(seq, p, 60, [](double) { return heat(); }, &log);
+    run(seq, p, 60, [](double) { return heat0(); }, &log);
     EXPECT_EQ(log.front().pump, 0.0);
     for (const auto& o : log) {
         if (o.stateid >= 1 && o.stateid <= 3) EXPECT_EQ(o.pump, 1.0);
@@ -349,9 +355,9 @@ TEST(BurnerSequence, PumpRunsWithTheRequest) {
 
 // REQ-BS-029: with Tflow - Tret staying high (heat(): 10 K) the overrun runs the maximum tpumpoverrun (120 s)
 TEST(BurnerSequence, PumpOverrunAfterTheBurn) {
-    Params p; p.chen = 0; BurnerSequence seq(p);
+    Params p; BurnerSequence seq(p);
     std::vector<Outputs> log;
-    run(seq, p, 300, [](double t) { return heat(t < 60.0 ? 5000 : 0); }, &log);   // the request ends at 60 s, gas closes at about 60 s
+    run(seq, p, 300, [](double t) { return heat0(t < 60.0 ? 5000 : 0); }, &log);   // the request ends at 60 s, gas closes at about 60 s
     EXPECT_EQ(log[1700].pump, 1.0);                                              // 170 s: still in the overrun
     EXPECT_EQ(log[1900].pump, 0.0);                                              // 190 s: overrun over
 }
@@ -359,7 +365,7 @@ TEST(BurnerSequence, PumpOverrunAfterTheBurn) {
 // REQ-BS-030: after a lockout the pump also runs for the overrun time (STB: always the full time),
 // a heat request does not extend it
 TEST(BurnerSequence, PumpOverrunAfterLockout) {
-    Params p; BurnerSequence seq(p);                                             // CH enabled: Lockout ignores chen
+    Params p; BurnerSequence seq(p);                                             // pump requested: Lockout ignores pumpreq
     std::vector<Outputs> log;
     run(seq, p, 320, [](double t) { Inputs in = heat(); in.stb = (t >= 100.0) ? 1 : 0; return in; }, &log);
     EXPECT_EQ(log[2150].pump, 1.0);                                              // 215 s: 115 s after the lockout
@@ -381,10 +387,10 @@ static size_t pumpOffFrom(const std::vector<Outputs>& log, size_t k0) {
 // REQ-BS-023: Tflow - Tret below dTpo: the overrun ends after exactly tpomin (60 s), and it stays off when the
 // difference rises again (latched: with the pump off the temperatures say nothing about the heat exchanger)
 TEST(BurnerSequence, OverrunEndsAfterMinimumWhenHeatIsGone) {
-    Params p; p.chen = 0; BurnerSequence seq(p);
+    Params p; BurnerSequence seq(p);
     std::vector<Outputs> log;
     run(seq, p, 300, [](double t) {
-        Inputs in = heat(t < 60.0 ? 5000 : 0);
+        Inputs in = heat0(t < 60.0 ? 5000 : 0);
         in.Tret = (t >= 60.0 && t < 140.0) ? in.Tflow - 1 : in.Tflow - 10;          // 1 K after the burn, 10 K again from 140 s
         return in; }, &log);
     const size_t kg = firstState(log, 4);                                        // gas closed (PostPurge)
@@ -398,10 +404,10 @@ TEST(BurnerSequence, OverrunEndsAfterMinimumWhenHeatIsGone) {
 // REQ-BS-023: a dip of Tflow - Tret below dTpo shorter than the debounce time does not end the overrun,
 // one that lasts 1 s does (after tpomin)
 TEST(BurnerSequence, OverrunDtDipIsDebounced) {
-    Params p; p.chen = 0; BurnerSequence seq(p);
+    Params p; BurnerSequence seq(p);
     std::vector<Outputs> log;
     run(seq, p, 300, [](double t) {
-        Inputs in = heat(t < 60.0 ? 5000 : 0);                                   // 10 K, the gas closes at about 60 s
+        Inputs in = heat0(t < 60.0 ? 5000 : 0);                                   // 10 K, the gas closes at about 60 s
         if ((t >= 140.0 && t < 140.5) || t >= 160.0) in.Tret = in.Tflow - 1;   // 0.5 s dip at 140 s, low from 160 s
         return in; }, &log);
     const size_t kg = firstState(log, 4);
@@ -436,10 +442,10 @@ TEST(BurnerSequence, OverrunAfterLockoutDependsOnTheFault) {
 // REQ-BS-028: with CH enabled the pump runs in every state of Operation, also without a heat request
 // (Idle, Wait); with CH off the same profile stops the pump after the overrun
 TEST(BurnerSequence, PumpRunsAllTheTimeWithChEnabled) {
-    for (double chen : {1.0, 0.0}) {
-        Params p; p.chen = chen; BurnerSequence seq(p);
+    for (double chen : {1.0, 0.0}) {                                            // pump request of the mode manager
+        Params p; BurnerSequence seq(p);
         std::vector<Outputs> log;
-        run(seq, p, 400, [](double t) { return heat(t < 60.0 ? 5000 : 0); }, &log);   // request ends at 60 s
+        run(seq, p, 400, [chen](double t) { Inputs in = heat(t < 60.0 ? 5000 : 0); in.pumpreq = chen; return in; }, &log);   // request ends at 60 s
         EXPECT_EQ(log.front().pump, 0.0) << chen;                                    // first sample: Operation entry
         EXPECT_EQ(log[1].pump, 1.0) << chen;                                         // Idle with request
         EXPECT_EQ(log[3500].stateid, 0) << chen;                                     // 350 s: Idle, no request
@@ -485,10 +491,10 @@ TEST(BurnerSequence, NoCirculationIgnoresShortDipAndOverrun) {
         EXPECT_EQ(log.back().fault, FaultNone);
     }
     {   // the request ends at 60 s, the pump fails at 80 s during the overrun (CH off: overrun only)
-        Params q = p; q.chen = 0;
+        Params q = p;
         BurnerSequence seq(q);
         std::vector<Outputs> log;
-        run(seq, q, 150, [](double t) { return heat(t < 60.0 ? 5000 : 0); }, &log, 1e9, 1e9, 80.0);
+        run(seq, q, 150, [](double t) { return heat0(t < 60.0 ? 5000 : 0); }, &log, 1e9, 1e9, 80.0);
         for (const auto& o : log) EXPECT_NE(o.stateid, 6);
         EXPECT_EQ(log.back().fault, FaultNone);
     }
@@ -711,4 +717,27 @@ TEST(Burner, Efficiency) {
     EXPECT_NEAR(efficiency(55), 0.975, 1e-12);
     EXPECT_NEAR(efficiency(90), 0.975, 1e-12);
     EXPECT_NEAR(heatPower(10000, 30), 10200, 1e-9);
+}
+
+// REQ-MM-008: in DHW mode the burner restarts without the anti-cycling wait and stops without the minimum burn time
+TEST(BurnerSequence, DhwModeSkipsAntiCyclingAndMinimumBurn) {
+    for (double dhw : {0.0, 1.0}) {
+        Params p; BurnerSequence seq(p);
+        std::vector<Outputs> log;
+        // request 0 ... 20 s (shorter than tminon = 30 s), again from 40 s
+        auto ch = run(seq, p, 200, [dhw](double t) {
+            Inputs in = heat((t < 20.0 || t >= 40.0) ? 5000 : 0); in.dhwmode = dhw; return in; }, &log);
+        const size_t kr = firstState(log, 3);                                    // first Run
+        size_t kp = log.size(), ki = log.size();
+        for (size_t k = kr; k < log.size(); ++k) if (log[k].stateid == 4) { kp = k; break; }
+        for (size_t k = kp; k < log.size(); ++k) if (log[k].stateid == 1) { ki = k; break; }   // next PrePurge
+        ASSERT_LT(ki, log.size()) << dhw;
+        if (dhw > 0) {
+            EXPECT_NEAR(kp * p.Ts, 20.0, 0.15) << "stop at the end of the request";
+            EXPECT_NEAR(ki * p.Ts, 40.0, 0.25) << "restart with the new request";
+        } else {
+            EXPECT_NEAR((kp - kr) * p.Ts, p.tminon, 0.15) << "minimum burn time";
+            EXPECT_GE((ki - kp) * p.Ts, p.tpostpurge + p.tminoff - 0.15) << "post-purge plus anti-cycling";
+        }
+    }
 }

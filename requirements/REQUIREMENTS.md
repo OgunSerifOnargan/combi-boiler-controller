@@ -44,21 +44,23 @@ Mode 3 (`hcmode = 3`): cascade of the heating curve (feed-forward) and a room PI
 
 ## Domestic hot water (DHW)
 
-Flow-through (instantaneous) model without storage: heat exchanger water capacity Cdhw = 4 kJ/K, mains water 15 °C, setpoint 45 °C, cold start at 20 °C.
+Instantaneous hot water in `isitici.slx` (no storage): the mode manager switches to DHW mode and the valve to the plate heat exchanger, the hot water controller drives the burner. Tap water side Cdhw = 4 kJ/K, mains water 15 °C, setpoint 45 °C. Test case: winter, CH on (primary water warm), tap 8 L/min.
+
+Re-baselined on 2026-12-02 when hot water moved from a single-node model (heat directly into the tap water) into `isitici.slx`: the heat now passes the primary heat exchanger and the plate heat exchanger (delay about `Chx/Gphe` = 11 s). Old limits: REQ-DHW-002 40 s also without feed-forward, REQ-DHW-003 0.5 K, REQ-DHW-004 2.5 K / 0.5 K.
 
 | ID | Requirement | Test |
 |---|---|---|
-| REQ-DHW-001 | Below the flow threshold (2.0 L/min) the burner power is 0 W. The burner request switches on at 2.5 L/min and off at 2.0 L/min (hysteresis). | testdhw.m |
-| REQ-DHW-002 | After the tap opens (8 L/min) the outlet temperature reaches 44.9 °C within 40 s. | testdhw.m |
-| REQ-DHW-003 | Overshoot after the tap opens is less than 0.5 K. | testdhw.m |
-| REQ-DHW-004 | When the flow increases from 8 to 10 L/min the temperature dip is at most 2.5 K without feed-forward and at most 0.5 K with feed-forward. | testdhw.m |
-| REQ-DHW-005 | Burner power never exceeds 24 kW. | testdhw.m |
-| REQ-DHW-006 | At low load (required power below Qmin, e.g. mains 25 °C, setpoint 35 °C, 2.5 L/min) the outlet temperature stays within +/-3.5 K of the setpoint after 40 s. The burner is switched off at setpoint + 3 K and on again at setpoint - 3 K. | testdhw.m |
+| REQ-DHW-001 | Below the flow threshold (2.0 L/min) the DHW mode is not entered and, with CH off, the burner power is 0 W. The DHW request switches on at 2.5 L/min and off at 2.0 L/min (hysteresis). | testdhw.m |
+| REQ-DHW-002 | After the tap opens (8 L/min) the outlet temperature reaches 44.9 °C within 40 s (with feed-forward). | testdhw.m |
+| REQ-DHW-003 | Overshoot after the tap opens is at most 1.0 K. | testdhw.m |
+| REQ-DHW-004 | When the flow increases from 8 to 10 L/min the temperature dip is at most 3.0 K without feed-forward and at most 2.0 K with feed-forward. | testdhw.m |
+| REQ-DHW-005 | The burner request in DHW mode never exceeds 24 kW. | testdhw.m |
+| REQ-DHW-006 | At low load (required power below Qmin, e.g. mains 25 °C, setpoint 35 °C, 2.5 L/min) the outlet temperature stays within +/-3.5 K of the setpoint from 60 s after the tap opened. The burner is switched off at setpoint + 3 K and on again at setpoint - 3 K. | testdhw.m |
 | REQ-DHW-007 | Burner power is either 0 W or at least Qmin. | testdhw.m |
 
 ## 3-way diverter valve and plate heat exchanger (VL)
 
-Plant in `isitici.slx`: one primary heat exchanger, a motorised 3-way valve (`v` = 0 heating, 1 hot water, travel time `tvalve` = 6 s, assumption) and a plate heat exchanger (`Gphe` = 900 W/K, assumption). Test inputs: valve command `vcmd` at `tvcmd`, tap 10 L/min. Heating controller in fixed-setpoint mode.
+Plant in `isitici.slx`: one primary heat exchanger, a motorised 3-way valve (`v` = 0 heating, 1 hot water, travel time `tvalve` = 6 s, assumption) and a plate heat exchanger (`Gphe` = 900 W/K, assumption). The mode manager commands the valve (`vcmd`); test input: tap 10 L/min (DHW mode); for REQ-VL-005 hot water is disabled (`dhwen` = 0).
 
 | ID | Requirement | Test |
 |---|---|---|
@@ -67,6 +69,21 @@ Plant in `isitici.slx`: one primary heat exchanger, a motorised 3-way valve (`v`
 | REQ-VL-003 | With the valve on hot water, the return temperature of the boiler equals the primary outlet temperature of the plate heat exchanger `Tpo = Tf - Gphe/(mdot cp)(Tf - Tdhw)` within 0.01 K. | test_valve.m |
 | REQ-VL-004 | With the valve on hot water, the burner heat equals the heat carried away by the tap water plus the heat stored in the two nodes within 1 % (no heat to the radiators). | test_valve.m |
 | REQ-VL-005 | With the valve on heating, an open tap does not heat the tap water (it falls to the mains temperature). | test_valve.m |
+
+## Mode manager (MM)
+
+Chart `ModeManager` in `isitici.slx` (application layer above the burner sequence, Ts = 0.1 s, executed at initialization). Modes: 0 Standby, 1 CH, 2 DHW, 3 Frost, 4 AntiSeize. Frost limits (5 / 15 °C), anti-seizing time (24 h, 20 s) and summer switch (20 / 18 °C) are assumptions.
+
+| ID | Requirement | Test |
+|---|---|---|
+| REQ-MM-001 | With CH and DHW enabled and the tap closed (fixed setpoint) the mode is CH from the first sample on. | test_mode.m |
+| REQ-MM-002 | DHW has priority: when the tap opens (>= 2.5 L/min) in CH mode the mode is DHW within 0.2 s and the valve reaches the DHW position `tvalve` later (+/- 0.2 s); when the tap closes (< 2.0 L/min) the mode is CH again within 0.2 s and the valve returns in `tvalve`. No fault. | test_mode.m |
+| REQ-MM-003 | With CH off (`chen` = 0) the boiler is in Standby: no gas, no pump. Hot water still works (DHW mode, 44.9 °C reached), Standby again after the tap closes. | test_mode.m |
+| REQ-MM-004 | With DHW off (`dhwen` = 0) an open tap does not change the mode, the valve stays on CH and the tap water is not heated. | test_mode.m |
+| REQ-MM-005 | Heating curve mode (`hcmode` 2): no heating demand at an outdoor temperature >= 20 °C (Standby, no gas), demand at <= 18 °C (CH). | test_mode.m |
+| REQ-MM-006 | Room temperature mode (`hcmode` 3): the room thermostat contact opens at `Troomset` + 1.0 K and closes at `Troomset` + 0.5 K; with the room at 23 °C the boiler is in Standby and switches to CH when the room has cooled to 21.5 °C. | test_mode.m |
+| REQ-MM-007 | Frost protection works with CH and DHW off: in Standby a flow reading <= 5 °C starts the Frost mode (pump on, burner at Qmin), which ends at >= 15 °C. | test_mode.m |
+| REQ-MM-008 | Anti-seizing: after `tas` without pump operation in Standby the pump runs for `tasrun` (20 s) and the valve moves to DHW and back (tested time-scaled with `tas` = 300 s: start within 0.5 s, duration +/- 0.2 s). In DHW mode the burner sequence skips the anti-cycling wait and the minimum burn time. | test_mode.m, `cpp/tests/test_burner_sequence.cpp` (DHW mode in the burner sequence) |
 
 ## Burner interface (BR)
 
@@ -91,7 +108,7 @@ The contact of the hardware limiter (STB) is an input of the chart (`stb`, 1 = t
 
 No-flow events with the burner off are counted since power-up; from `nflowwarn` = 3 events on the fault output shows the warning 11.
 
-The pump command depends on the user setting `chen` (CH enable, chart parameter, default 1). The pump model (`Pump` subsystem) multiplies the pump command with two health signals: a step from 1 to 0 at `tpumpfail` (pump stops for good) and the table `pumpglitch` (From Workspace `pump_glitch`, held values, no interpolation; 0 = short no-flow periods, default always 1). The product is the flow factor of the plant and, delayed by one chart sample (Unit Delay), the flow feedback `flowfb` of the chart (1 = water flows, threshold 0.5).
+The pump command depends on the pump request `pumpreq` of the mode manager (in CH mode 1 with `pumpctl` = 0, default; 0 with `pumpctl` = 1, "intelligent shutdown"). The pump model (`Pump` subsystem) multiplies the pump command with two health signals: a step from 1 to 0 at `tpumpfail` (pump stops for good) and the table `pumpglitch` (From Workspace `pump_glitch`, held values, no interpolation; 0 = short no-flow periods, default always 1). The product is the flow factor of the plant and, delayed by one chart sample (Unit Delay), the flow feedback `flowfb` of the chart (1 = water flows, threshold 0.5).
 
 The flow temperature that the chart reads is the true sensor value plus an offset: 0 until `tfault`, then `dfault` (-40 K). The real water temperature is not changed; the offset simulates a sensor that reads wrong. The plausibility threshold is `dTpl` = 5 K.
 
@@ -118,13 +135,13 @@ The flow temperature that the chart reads is the true sensor value plus an offse
 | REQ-BS-019 | The hardware limiter (STB) trips (`stb` = 1): the chart goes to Lockout with fault 8 in the same sample (at most 0.2 s), from every state, and the gas is closed. | testseq.m, `cpp/tests/test_burner_sequence.cpp` (also in Idle), back-to-back `stbopen` |
 | REQ-BS-020 | A reset does not release the lockout while the STB is still tripped. After the STB has closed, a new rising edge of the reset input releases it (C++ unit test). | testseq.m (reset while open), `cpp/tests/test_burner_sequence.cpp`, back-to-back `stbreset` |
 | REQ-BS-021 | In state Run the flow temperature reads more than `dTpl` (5 K) below the return temperature for the debounce time (1 s): the chart goes to Lockout with fault 9 (at most 2 s) and the gas is closed. A difference of 3 K, other states than Run and a dip shorter than the debounce time do not trigger it (C++ unit tests). | testseq.m (offset -40 K at 100 s), `cpp/tests/test_burner_sequence.cpp`, back-to-back `tflowfault` |
-| REQ-BS-022 | With CH off (`chen` = 0) the pump is off at the start. It runs with the heat request (`Qreq` > 0) and always in PrePurge, Ignition and Run. | testseq.m, `cpp/tests/test_burner_sequence.cpp`, back-to-back (pump compared in every sample) |
-| REQ-BS-023 | After the gas was closed (PostPurge, with CH off) or after a lockout (independent of `chen`) the pump keeps running for at least `tpomin` (60 s), then it stops as soon as `Tflow - Tret` has been below `dTpo` (3 K) for the debounce time (1 s); the stop is latched (a later rise of the difference does not restart the overrun). A dip shorter than the debounce time is ignored. After a lockout the heat request does not extend the overrun; this rule applies after the faults 3, 4, 5, 6 and 10. Accepted 0.25 s. | testseq.m (burner stop at 35 °C and lockout by flame loss: pump off after 60.0 s), `cpp/tests/test_burner_sequence.cpp`, back-to-back `pumpoverrun`, `flameoverrun` |
+| REQ-BS-022 | Without a pump request (`pumpreq` = 0, `pumpctl` = 1) the pump is off at the start. It runs with the heat request (`Qreq` > 0) and always in PrePurge, Ignition and Run. | testseq.m, `cpp/tests/test_burner_sequence.cpp`, back-to-back (pump compared in every sample) |
+| REQ-BS-023 | After the gas was closed (PostPurge, without a pump request) or after a lockout (independent of `pumpreq`) the pump keeps running for at least `tpomin` (60 s), then it stops as soon as `Tflow - Tret` has been below `dTpo` (3 K) for the debounce time (1 s); the stop is latched (a later rise of the difference does not restart the overrun). A dip shorter than the debounce time is ignored. After a lockout the heat request does not extend the overrun; this rule applies after the faults 3, 4, 5, 6 and 10. Accepted 0.25 s. | testseq.m (burner stop at 35 °C and lockout by flame loss: pump off after 60.0 s), `cpp/tests/test_burner_sequence.cpp`, back-to-back `pumpoverrun`, `flameoverrun` |
 | REQ-BS-024 | The pump is commanded on in PrePurge, Ignition or Run but the flow feedback shows no flow (`flowfb` < 0.5) for the debounce time (1 s): the chart goes to Lockout with fault 10 (at most 2 s after the pump stopped) and the gas is closed. A flow dip shorter than the debounce time, no flow while the pump only runs the overrun (PostPurge, Wait, Idle) and the first sample after the pump is switched on do not trigger it (C++ unit tests). | testseq.m (pump fails at 100 s), `cpp/tests/test_burner_sequence.cpp`, back-to-back `pumpfailrun` |
 | REQ-BS-025 | The pump does not deliver flow from the start: the chart goes to Lockout with fault 10 during the pre-purge (states Idle, PrePurge, Lockout) and the gas valve is never opened. | testseq.m, `cpp/tests/test_burner_sequence.cpp`, back-to-back `pumpdead` |
 | REQ-BS-026 | While the pump runs with the burner off (Idle, PostPurge, Wait: overrun) no flow for the debounce time (1 s) is counted as one no-flow event, once per no-flow period. It never leads to a lockout. Fewer than `nflowwarn` (3) events give no warning; a shorter dip is not counted (C++ unit tests). | testseq.m (two 2 s no-flow periods at 560 and 570 s in the overrun: no warning), `cpp/tests/test_burner_sequence.cpp` |
 | REQ-BS-027 | From the `nflowwarn`-th event since power-up on, the fault output shows the warning 11 (within 2 s of the event's no-flow start) while the burner keeps working. The water pressure fault 7 has priority, a lockout shows its own code, and a reset does not clear the event count (C++ unit tests). | testseq.m (three 2 s no-flow periods at 560, 570, 580 s: warning 11 after 1.10 s), `cpp/tests/test_burner_sequence.cpp`, back-to-back `pumpoverrun` |
-| REQ-BS-028 | With CH enabled (`chen` = 1, default) the pump runs in every state of `Operation` (Idle, PrePurge, Ignition, Run, PostPurge, Wait) from the second sample on, also without a heat request and after the overrun time, so the flow sensor sees circulating water. | testseq.m, `cpp/tests/test_burner_sequence.cpp`, back-to-back (all scenarios except `pumpoverrun` run with `chen` = 1) |
+| REQ-BS-028 | With a pump request (`pumpreq` = 1: CH mode with `pumpctl` = 0, default) the pump runs in every state of `Operation` (Idle, PrePurge, Ignition, Run, PostPurge, Wait) from the second sample on, also without a heat request and after the overrun time, so the flow sensor sees circulating water. | testseq.m, `cpp/tests/test_burner_sequence.cpp`, back-to-back (all scenarios except the overrun scenarios run with `pumpctl` = 0) |
 | REQ-BS-029 | While `Tflow - Tret` stays at or above `dTpo` the overrun ends after the maximum time `tpumpoverrun` (120 s, default of service function 3-d6 in the Bosch Condens 8300i W installation manual), accepted 0.25 s, without a fault. | testseq.m (Tflow reading +10 K from 555 s: pump off after 120.0 s), `cpp/tests/test_burner_sequence.cpp`, back-to-back `overrunmax` |
 | REQ-BS-030 | After a lockout with fault 1 (over-temperature), 2 (sensor range), 8 (STB) or 9 (plausibility) the overrun always runs the full `tpumpoverrun` (120 s), also when `Tflow - Tret` is small: the temperature reading is not trusted or the heat must be carried away. | testseq.m (STB at 100 s: pump off after 120.0 s), `cpp/tests/test_burner_sequence.cpp` (faults 1, 4, 8), back-to-back `stboverrun` |
 

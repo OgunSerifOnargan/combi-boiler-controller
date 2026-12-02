@@ -1,7 +1,7 @@
 % test_valve.m
 % MIL test: 3-way diverter valve and plate heat exchanger (DHW) in isitici.slx, REQ-VL-001 ... REQ-VL-005.
-% The valve command and the tap are still test inputs (Step blocks vcmd_step, Tap); the mode manager comes later.
-% Heating controller in fixed-setpoint mode (60 degC), chen = 1 (pump always on).
+% The tap is a test input (Tap subsystem); the mode manager switches the valve to DHW when the tap opens
+% (dhwen = 1) and the DHW controller drives the burner. chen = 1, pumpctl = 0 (pump always on).
 
 % --- parameters (all from init_params.m) ---
 init_params;
@@ -17,8 +17,8 @@ T_STOP = 900;   % s
 
 fprintf('\n');
 
-% ===== scenario 1: valve to DHW at 300 s, tap opens at 300 s (10 L/min) =====
-tvcmd = T_SW;  vcmd = 1;  ttapon = T_SW;  ttapoff = 1e9;
+% ===== scenario 1: tap opens at 300 s (10 L/min), the mode manager moves the valve to DHW =====
+ttapon = T_SW;  ttapoff = 1e9;
 out = sim('isitici', 'StopTime', num2str(T_STOP));
 tv  = out.vlog.Time;     v    = squeeze(out.vlog.Data);
 tT  = out.Tlog.Time;     Tf   = squeeze(out.Tlog.Data);
@@ -65,9 +65,9 @@ report('REQ-VL-004', eE <= ENERGY_TOL, ...
     sprintf('%d ... %d s: burner heat %.2f MJ, tap water + stored %.2f MJ, error %.2f %% (tol %.0f %%)', ...
     ta, tb, Ein/1e6, Eout/1e6, 100*eE, 100*ENERGY_TOL));
 
-% ===== scenario 2: valve stays on CH, tap opens: no heat through the plate heat exchanger =====
+% ===== scenario 2: DHW disabled (dhwen = 0), the valve stays on CH, tap opens: no heat through the plate heat exchanger =====
 init_params;
-ttapon = T_SW;  ttapoff = 1e9;
+dhwen = 0;  dhwenend = 0;  ttapon = T_SW;  ttapoff = 1e9;
 out = sim('isitici', 'StopTime', num2str(T_STOP));
 Tdhw2 = squeeze(out.Tdhwlog.Data);
 report('REQ-VL-005', abs(Tdhw2(end) - Tin) <= TDHW_TOL && max(Tdhw2) <= Tamb + 1e-6, ...

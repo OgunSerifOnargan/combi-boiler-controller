@@ -23,7 +23,7 @@ nmax         = 3;     % -, ignition attempts before lockout (fault 3)
 tpostpurge   = 10;    % s, post-purge: fan runs, gas closed
 tminoff      = 60;    % s, anti-cycling: minimum time between burner stop and next start
 tminon       = 30;    % s, minimum burn time after a start
-chen         = 1;     % -, CH enable (user setting, 1 = heating on: the pump runs all the time in Operation), 0 = pump only with Qreq and overrun
+chen         = 1;     % -, CH enable (user setting, User Panel step chen_step), 1 = heating on, 0 = off (mode manager Standby)
 tpumpoverrun = 120;   % s, maximum pump overrun after the burner stopped (Bosch 3-d6 default 2 min)
 tpomin       = 60;    % s, minimum pump overrun (carries the residual heat of the heat exchanger away)
 dTpo         = 3;     % K, the overrun ends early (after tpomin) when Tflow - Tret < dTpo for ndeb samples
@@ -132,23 +132,17 @@ Kir        = 0.002;  % K/(K s), room PI integral gain
 Ktr        = 0.5;    % tracking (anti-windup) coefficient of the room PI
 Tsr        = 1;      % s, room PI sample time
 
-%% ===== domestic hot water (dhwplant.slx) =====
-Cdhw      = 4000;    % J/K, heat exchanger water capacity
+%% ===== domestic hot water (DHWController in isitici.slx) =====
+Cdhw      = 4000;    % J/K, tap water side of the plate heat exchanger (water + plates), assumption
 Tin       = 15;      % degC, mains water temperature
-Tstart    = 20;      % degC, initial outlet temperature
 cpw       = 4186;    % J/(kg K), specific heat of water
 Tdhwset   = 45;      % degC, hot water setpoint
-topen     = 5;       % s, tap opens
-tflow     = 60;      % s, flow step time
-flowinit  = 8;       % L/min, flow after the tap opens
-flowfinal = 10;      % L/min, flow after the flow step
-flowon    = 2.5;     % L/min, burner request on
-flowoff   = 2.0;     % L/min, burner request off
-Kpdhw     = 800;     % W/K, proportional gain
-Kidhw     = 110;     % W/(K s), integral gain
+flowon    = 2.5;     % L/min, DHW request on (mode manager and DHW controller)
+flowoff   = 2.0;     % L/min, DHW request off
+Kpdhw     = 600;     % W/K, proportional gain (retuned 2026-12-02 for isitici: primary heat exchanger + plate heat exchanger)
+Kidhw     = 60;      % W/(K s), integral gain (retuned, 8 L/min: 44.9 degC in 33 s, overshoot 0.49 K)
 Ktdhw     = 3;       % tracking coefficient
-ffon      = 1;       % 1 = flow feed-forward on
-ffgain    = ffon*cpw/60*(Tdhwset-Tin);   % W per L/min
+ffon      = 1;       % 1 = flow feed-forward on: ffon*cpw/60*ftap*(Tdhwset - Tin) (block G_ff in DHWController)
 Qmaxdhw   = Qmax;    % W
 Qmindhw   = Qmin;    % W
 Hoff      = 3;       % K, burner off at setpoint + Hoff
@@ -163,3 +157,31 @@ Gphe      = 900;     % W/K, heat transfer of the plate heat exchanger (must stay
 ttapon    = 1e9;     % s, time the tap opens (1e9 = never)
 ttapoff   = 1e9;     % s, time the tap closes again (1e9 = never)
 ftapset   = 10;      % L/min, tap flow while the tap is open
+tflowstep = 1e9;     % s, time the tap flow changes by dflow (Step block tap_step in Tap), 1e9 = never
+dflow     = 0;       % L/min, change of the tap flow at tflowstep
+
+%% ===== user panel and heating demand (isitici.slx: User Panel, CHDemand) =====
+% user panel switches (Step blocks): value before and after a switching time, 1e9 = never switched
+% chen (CH enable) is defined above (burner sequence section); chenend is its value after tchen
+chenend   = chen;    % -, CH enable after tchen
+tchen     = 1e9;     % s, time the CH switch changes
+dhwen     = 1;       % -, DHW enable (user setting, 1 = hot water on)
+dhwenend  = dhwen;   % -, DHW enable after tdhwen
+tdhwen    = 1e9;     % s, time the DHW switch changes
+Tdhwsetend = Tdhwset; % degC, hot water setpoint after tdhwset (Tdhwset itself is defined in the DHW section)
+tdhwset   = 1e9;     % s, time the hot water setpoint changes
+% the CH setpoint of hcmode 1 (tsetinit, tsetfinal, tstep) is the Step block tsetch_step in the User Panel
+% heating demand chdem (CHDemand subsystem), selected by hcmode; all values are assumptions
+Tsumoff   = 20;      % degC, hcmode 2: no heating demand at or above this outdoor temperature (summer)
+Tsumon    = 18;      % degC, hcmode 2: heating demand again at or below this outdoor temperature
+dTthoff   = 1.0;     % K, hcmode 3 (Thermostat): contact opens when the room is Troomset + dTthoff or warmer
+dTthon    = 0.5;     % K, hcmode 3 (Thermostat): contact closes again at Troomset + dTthon or colder
+
+%% ===== mode manager (ModeManager chart in isitici.slx) =====
+% all values are assumptions (Bosch has frost protection and anti-seizing, the exact values are not in the manual)
+pumpctl   = 0;       % -, pump in CH mode: 0 = runs all the time, 1 = only with burner request and overrun (Bosch 3-d2 "intelligent shutdown")
+Tfron     = 5;       % degC, frost protection starts (Standby) at or below this flow temperature reading
+Tfroff    = 15;      % degC, frost protection ends at or above this flow temperature reading
+tas       = 86400;   % s, anti-seizing: pump and 3-way valve are moved after this time without pump operation (24 h)
+tasrun    = 20;      % s, anti-seizing run time (pump on, valve to DHW and back)
+nas       = round(tas/Tsch);   % -, anti-seizing idle time in chart samples (chart parameter)
