@@ -13,7 +13,7 @@ Everything is built by hand in Simulink and Stateflow and verified by automated 
 | File | Purpose |
 |---|---|
 | `init_params.m` | Single parameter file for all models and tests |
-| `isitici.slx` | Heating circuit: outdoor temperature, setpoint generator (3 modes), controller, burner sequence chart, flame model (`Flame` subsystem), burner, thermal plant (two nodes), temperature sensor, house model |
+| `isitici.slx` | Heating circuit: outdoor temperature, setpoint generator (3 modes), controller, burner sequence chart, flame model (`Flame` subsystem), burner, thermal plant (two nodes plus the plate heat exchanger of the hot water), 3-way diverter valve (`Valve`), tap (`Tap`), temperature sensor, house model |
 | `Controller.slx` | Heating controller (model reference) |
 | `dhwplant.slx` | Domestic hot water: flow-through plant and controller |
 | `test_ch_basic.m` | MIL test, heating, REQ-CH-001 ... 004 |
@@ -23,6 +23,7 @@ Everything is built by hand in Simulink and Stateflow and verified by automated 
 | `test_room.m` | MIL test, room temperature control over 24 h, REQ-RM-001 ... 003 |
 | `testdhw.m` | MIL test, domestic hot water, REQ-DHW-001 ... 007 |
 | `testburner.m` | MIL test, burner gas interface, REQ-BR-001 ... 002 |
+| `test_valve.m` | MIL test, 3-way diverter valve and plate heat exchanger, REQ-VL-001 ... 005 |
 | `testseq.m` | MIL test, burner sequence and protection with fault injection, REQ-BS-001 ... 008, 010 ... 030 |
 | `export_ref.m` | Logs the chart inputs and outputs of the Simulink model in 24 scenarios to `cpp/refdata/` |
 | `cpp/` | C++17 implementation of the burner sequence and the burner gas calculation, unit tests and back-to-back test (GoogleTest, CMake). `cpp/include/hal.hpp` and `cpp/sim/sim_hal.hpp`: hardware abstraction interface and fake hardware for tests |
@@ -44,6 +45,7 @@ test_hc              % heating curve
 test_room            % room temperature control, 24 h
 testdhw              % domestic hot water
 testburner           % burner gas interface
+test_valve           % 3-way valve and plate heat exchanger
 testseq              % burner sequence and protection (fault injection)
 ```
 
@@ -73,6 +75,16 @@ tset -> Controller -> Qreq -> BurnerSequence -> Qout -> Burner -> Qheat -> Plant
 ### Plant (two nodes)
 
 The plant has two thermal nodes: the heat exchanger water (`Chx` = 10 kJ/K) and the radiator (`Crad` = 100 kJ/K), connected by a water mass flow `mdot` = 0.25. The radiator emits heat with a power law, `Krad` = 35.2 and exponent `nrad` = 1.3 (the usual radiator exponent for standard radiators; treat the exact values as assumptions and not as measured data). The return temperature `Tret` is an output of the plant and drives the efficiency of the burner.
+
+### 3-way diverter valve and plate heat exchanger (`isitici.slx`)
+
+A combi boiler has one burner and one primary heat exchanger. A motorised 3-way diverter valve sends the primary water either to the radiators (`v` = 0, heating) or to the primary side of a brazed plate heat exchanger (`v` = 1, hot water); the tap water flows through the other side of the plates and never mixes with the heating water.
+
+- `Valve`: the command `vcmd` (Step block `vcmd_step`, later from the mode manager) passes a rate limiter, so the valve needs `tvalve` = 6 s from one end to the other (assumption). While it moves, the flow is split.
+- `Tap`: tap flow `ftap` in L/min (open at `ttapon`, closed at `ttapoff`, `ftapset` = 10 L/min).
+- Plant: radiator branch `Qch = pump (1 - v) mdot cp (Tf - Tr)`; plate heat exchanger `Qphe = pump v Gphe (Tf - Tdhw)` with `Gphe` = 900 W/K (assumption, below `mdot cp` = 1046 W/K); primary node `Chx dTf/dt = Qheat - Qch - Qphe`; tap water node `Cdhw dTdhw/dt = Qphe - ftap cp/60 (Tdhw - Tin)`.
+- Return temperature to the boiler (chart and burner efficiency): mix of the radiator return and the primary outlet of the plate heat exchanger, `Tpo = Tf - Gphe/(mdot cp) (Tf - Tdhw)`, `Tret = Tr + v (Tpo - Tr)`.
+- With the default `vcmd` = 0 the model behaves exactly as before (all older tests unchanged). The hot water controller and the valve logic are not in `isitici.slx` yet: they come with the mode manager. Until then `dhwplant.slx` keeps the hot water controller.
 
 ### Temperature sensor
 
@@ -182,6 +194,9 @@ Scope and limits of the C++ part:
 | DHW, cold start, feed-forward off | 44.9 °C in 35.7 s, no overshoot, 2.15 K dip at the 8 -> 10 L/min flow step |
 | DHW, cold start, feed-forward on | 44.9 °C in 18.2 s, overshoot 0.08 K, no dip at the flow step |
 | DHW, low load (1.7 kW) | temperature 32 ... 38 °C (setpoint 35 °C), 3 burner starts in 120 s |
+| 3-way valve, command to hot water at 300 s | travel 6.00 s (limit 6 +/- 0.2 s), monotonic, inside 0 ... 1 |
+| Plate heat exchanger, valve on hot water, tap 10 L/min, heating controller holds the flow at about 58.5 °C | Tdhw 39.49 °C = steady-state formula (39.49 °C); return temperature = primary outlet of the plate heat exchanger (error 0.0000 K); 600 ... 900 s burner heat 5.08 MJ = tap water + stored heat 5.08 MJ (no heat to the radiators) |
+| Tap open with the valve on heating | tap water is not heated, falls to the mains temperature 15.00 °C |
 | Burner interface | in Run `Qgas = Qreq/etanom` with 0.000 W deviation (19964 samples), no gas outside Run, peak 24.6 kW |
 | Start sequence | pre-purge 5.0 s, flame proving 1.0 s |
 | Ignition failure | 3 attempts, then lockout, fault 3, no gas |
@@ -235,6 +250,7 @@ Scope and limits of the C++ part:
 - **C++ port covers the burner sequence and the burner gas calculation only;** the PI controller is not ported yet.
 - **Stateflow trial:** the chart was built with a trial licence; the picture in `docs/burner_sequence.png` is the design diagram of the chart.
 - Robustness against +/-30 % radiator parameters is not verified yet (only +30 % `UAh` of the house is, in `test_room.m`).
+- **Hot water in `isitici.slx` is driven by test inputs:** the valve command and the tap are Step blocks; there is no hot water controller, valve logic or DHW priority in `isitici.slx` yet (mode manager). The plate heat exchanger is a single node with a constant transfer coefficient `Gphe` (no flow dependence, no scaling); the pipe to the tap and its dead volume are not modelled.
 - DHW: no flow sensor error or noise model, no transport delay, no preheat mode. The PI is tuned for 8 L/min; at very low flow the cold-start overshoot reaches about 3 K (gain scheduling is planned).
 - The outdoor temperature is a single sine per day; the room model has one lumped capacity and no solar or internal gains.
 - Plant and house parameters are lumped estimates and not measured on real hardware.

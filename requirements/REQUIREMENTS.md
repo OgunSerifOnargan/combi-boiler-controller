@@ -56,6 +56,18 @@ Flow-through (instantaneous) model without storage: heat exchanger water capacit
 | REQ-DHW-006 | At low load (required power below Qmin, e.g. mains 25 °C, setpoint 35 °C, 2.5 L/min) the outlet temperature stays within +/-3.5 K of the setpoint after 40 s. The burner is switched off at setpoint + 3 K and on again at setpoint - 3 K. | testdhw.m |
 | REQ-DHW-007 | Burner power is either 0 W or at least Qmin. | testdhw.m |
 
+## 3-way diverter valve and plate heat exchanger (VL)
+
+Plant in `isitici.slx`: one primary heat exchanger, a motorised 3-way valve (`v` = 0 heating, 1 hot water, travel time `tvalve` = 6 s, assumption) and a plate heat exchanger (`Gphe` = 900 W/K, assumption). Test inputs: valve command `vcmd` at `tvcmd`, tap 10 L/min. Heating controller in fixed-setpoint mode.
+
+| ID | Requirement | Test |
+|---|---|---|
+| REQ-VL-001 | The valve moves from heating to hot water in `tvalve` (+/- 0.2 s), monotonically, and its position stays within 0 ... 1. | test_valve.m |
+| REQ-VL-002 | With the valve on hot water and the tap open, the tap water temperature matches the steady-state formula `(Gphe Tf + mtap cp Tin)/(Gphe + mtap cp)` within 0.1 K. | test_valve.m |
+| REQ-VL-003 | With the valve on hot water, the return temperature of the boiler equals the primary outlet temperature of the plate heat exchanger `Tpo = Tf - Gphe/(mdot cp)(Tf - Tdhw)` within 0.01 K. | test_valve.m |
+| REQ-VL-004 | With the valve on hot water, the burner heat equals the heat carried away by the tap water plus the heat stored in the two nodes within 1 % (no heat to the radiators). | test_valve.m |
+| REQ-VL-005 | With the valve on heating, an open tap does not heat the tap water (it falls to the mains temperature). | test_valve.m |
+
 ## Burner interface (BR)
 
 Gas power Qgas = Qreq / etanom (etanom = 0.975), limited to Qgasmax = 24.6 kW. Heat power Qheat = eta(Tret) * Qgas with eta from a lookup over the return temperature (1.02 at 30 °C, 0.975 at 55 °C and 80 °C). Tolerance of the gas power check: 1 W.

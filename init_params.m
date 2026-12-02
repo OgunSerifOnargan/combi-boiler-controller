@@ -153,3 +153,13 @@ Qmaxdhw   = Qmax;    % W
 Qmindhw   = Qmin;    % W
 Hoff      = 3;       % K, burner off at setpoint + Hoff
 Hon       = 3;       % K, burner on at setpoint - Hon
+
+%% ===== 3-way diverter valve and plate heat exchanger (isitici.slx: Valve, Tap, Plant) =====
+% v = 0: primary water to the radiators (CH), v = 1: to the plate heat exchanger (DHW). All values are assumptions.
+vcmd      = 0;       % -, valve command after tvcmd (0 = CH, 1 = DHW); before tvcmd the command is 0; later from the mode manager
+tvcmd     = 1e9;     % s, time the valve command steps from 0 to vcmd (Step block vcmd_step)
+tvalve    = 6;       % s, valve travel time from one end to the other (motorised valve)
+Gphe      = 900;     % W/K, heat transfer of the plate heat exchanger (must stay below mdot*cpw = 1046 W/K)
+ttapon    = 1e9;     % s, time the tap opens (1e9 = never)
+ttapoff   = 1e9;     % s, time the tap closes again (1e9 = never)
+ftapset   = 10;      % L/min, tap flow while the tap is open

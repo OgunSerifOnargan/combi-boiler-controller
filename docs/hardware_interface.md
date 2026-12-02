@@ -38,6 +38,9 @@ The C++ class `boiler::BurnerSequence` has no hardware access. It only sees `Inp
 | `ignitor` | Spark/hot-surface ignitor output | Safe default off |
 | `Qout` | Modulation of the gas valve or fan speed | Mapping of power to actuator (characteristic curve of the burner) |
 | `rst` | Reset button or bus command | Debounce of the button, one level per call |
+| `v` (`vcmd`) | Motorised 3-way diverter valve (synchronous motor or stepper, end positions; assumption), travel about 6 s | Output to the motor driver, safe default position after a processor reset (product decision), no position feedback assumed: the position is estimated from the travel time |
+| `ftap` | Hot water flow sensor (Hall turbine, pulse frequency proportional to the flow) or a flow switch (reed contact), assumption | Pulse counting and conversion to L/min (like a fan tach), filtering; a broken wire reads as "no flow" (no hot water, safe) |
+| `Tdhw` | NTC at the hot water outlet of the plate heat exchanger, ADC | Same conversion and range check as `Tflow` |
 
 ## 3. Failure analysis (FMEA-lite)
 
@@ -71,6 +74,7 @@ Columns: what fails, what the application sees, what the software does today, an
 | 24 | Hardware limiter (STB) trips | `stb` = 1 | Lockout with fault 8 in the same sample from any state. A reset is ignored while the STB is open; after it has closed a new reset edge releases the lockout | Tested (REQ-BS-019, 020) |
 | 25 | Flow NTC reads far too low while the burner runs | In Run: `Tflow < Tret - dTpl` (5 K) for 1 s | Lockout with fault 9. Tested with an offset of -40 K on the reading; smaller drifts are not detected | Tested (REQ-BS-021) |
 | 26 | Pump stops too early after the burn (residual heat of the heat exchanger boils the standing water, over-temperature or STB trip on the next check) | Small `Tflow - Tret` at the stop (at minimum power about 2.3 K) although the metal is still hot | The overrun runs at least 60 s before the flow-return difference may end it (< 3 K for 1 s), at most 120 s; after faults 1, 2, 8, 9 always 120 s. The residual heat itself is not modelled (no metal node in the plant) | Tested (REQ-BS-023, 029, 030) |
+| 27 | 3-way valve stuck (motor, gear or jammed by scale) | Hot water requested but the tap water does not heat up, or the radiators heat up during hot water | Not detected yet. Planned with the mode manager (plausibility of `Tdhw` against the mode) and the anti-seizing run of the valve | Open |
 
 ## 4. Where this would go next
 
