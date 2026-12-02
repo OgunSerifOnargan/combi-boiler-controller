@@ -244,15 +244,15 @@ Simulation studies with the complete model; every number below comes from a scri
 
 | | comfort | eco | eco + demand |
 |---|---|---|---|
-| gas per day (hot water only) | 5.03 kWh (+12 %) | 4.50 kWh | 4.62 kWh (+3 %) |
-| waiting per day, tap near / far | 186 / 286 s | 222 / 316 s | 195 / 290 s |
-| water run off per day, near / far | 17.6 / 27.4 L | 21.5 / 31.0 L | 17.9 / 27.5 L |
-| burner starts per day | 53 | 24 | 24 |
+| gas per day (hot water only) | 5.20 kWh (+11 %) | 4.69 kWh | 4.79 kWh (+2 %) |
+| waiting per day, tap near / far | 165 / 286 s | 207 / 313 s | 180 / 286 s |
+| water run off per day, near / far | 16.1 / 27.4 L | 20.3 / 30.7 L | 16.7 / 27.0 L |
+| burner starts per day | 44 | 16 | 16 |
 
 **Findings.**
-- Comfort saves about 4 L of water and 35 s of waiting per day for 12 % more gas and twice the burner starts. *Eco + demand* gets most of that (3.6 L, 27 s) for 3 % more gas: the preheat happens only when it is needed.
+- Comfort saves about 4 L of water and 40 s of waiting per day (tap near the boiler) for 11 % more gas and almost three times the burner starts. *Eco + demand* gets most of that (3.6 L, 27 s) for 2 % more gas: the preheat happens only when it is needed.
 - The pipe dominates at a distant tap: with 2 L of pipe a short hand wash at 4 L/min never gets 40 °C within 30 s, whatever the setting. Comfort keeps only the boiler warm, not the pipe.
-- A design decision found on the way: the 3-way valve rests at DHW when no heating is wanted. Before, the valve went back to CH after every draw and the pump overrun pushed the hot primary water into the radiators: the same day cost 4.78 kWh in eco and 7.21 kWh in comfort (now 4.50 and 5.03 kWh).
+- A design decision found on the way: the 3-way valve rests at DHW when no heating is wanted. Before, the valve went back to CH after every draw and the pump overrun pushed the hot primary water into the radiators: the same day cost 4.78 kWh in eco and 7.21 kWh in comfort, against 4.50 and 5.03 kWh with the DHW rest position (both measured with the gains before case study 3).
 - Also found: a preheat with a hot plate heat exchanger and cold primary water makes the return warmer than the flow, which the plausibility check took for a sensor fault (lockout). The check now runs only in CH mode (REQ-BS-031).
 
 **Limits.** The loss values and the pipe are assumptions; they change the size of the differences, not their order. No hot water circulation (not used with combis), constant mains temperature, one draw profile.
@@ -292,6 +292,31 @@ Simulation studies with the complete model; every number below comes from a scri
 | optimiser (4753 / 13.3) | 15 / 24 | 0 | 9 (2.56 K) |
 
 Hot water with the optimised gains: time limit missed on 0 plants (present gains: 4), flow-step dip limit missed on 3 (present: 7), overshoot limit on 5 in both. No fault on any plant. **Finding:** no fixed gain set meets every limit on all 24 plants; the remaining misses are corner combinations (several parameters near ±30 % at once, e.g. a small heat exchanger with a slow sensor). A product would need adaptive or scheduled gains for such spreads, or tighter tolerances; this is listed under the limitations.
+
+### 5. Burner starts against comfort at low load (`case_cycling.m`)
+
+**Question.** Every burner start wears the ignition electrode, the gas valve and the fan, stresses the heat exchanger thermally and causes a short emission peak. At low load (spring, autumn) the house needs less than the minimum burner power, so the burner must cycle. Which setting reduces the starts, and what does it cost?
+
+**Method.** Heating curve, outdoor 14 °C, house loss about 1.3 kW against `Qmin` = 2.4 kW; 8 h simulated, the last 6 h evaluated and scaled to a day. One setting changed at a time, then a combination. Durability as "years until 250 000 ignition cycles at 200 such days per year"; both numbers are assumptions for illustration, real ratings come from the component supplier.
+
+![Burner starts at low load](docs/case_cycling.png)
+
+| setting | starts per day | flow swing | room | gas per day | years to 250 000 starts |
+|---|---|---|---|---|---|
+| baseline (anti-cycling 60 s, ±3 K, Qmin 2.4 kW) | 116 | 6.2 K | 20.5 ... 20.8 °C | 31.2 kWh | 10.8 |
+| anti-cycling 180 s or 300 s | 116 | 6.2 K | same | 31.2 kWh | 10.8 |
+| burner hysteresis ±5 K | 60 | 10.1 K | 20.6 ... 20.9 °C | 31.7 kWh | 20.8 |
+| Qmin 1.2 kW (turndown 1:20) | 0 | 0.0 K | 20.5 ... 20.8 °C | 31.3 kWh | no cycling |
+| modulating pump | 416 | 6.2 K | 20.1 ... 20.2 °C | 28.1 kWh | 3.0 |
+| heating curve 5 K lower | 112 | 6.1 K | 19.0 ... 19.3 °C | 22.5 kWh | 11.2 |
+| 180 s + Qmin 1.2 kW + modulating pump | 0 | 0.3 K | 20.2 ... 20.4 °C | 29.5 kWh | no cycling |
+
+**Findings.**
+- The anti-cycling time does nothing here: each off period already lasts about 6 minutes, longer than even 300 s. It only helps when the off times are short (narrow hysteresis, small water volume).
+- A wider hysteresis halves the starts but widens the flow temperature swing from 6 to 10 K; the heavy house hides that (the room range hardly changes).
+- The real lever is the burner turndown: with 1:20 the burner modulates down to the load and does not cycle at all.
+- The modulating pump alone makes cycling much worse (416 starts): at minimum flow the small water volume in the boiler heats up to the switch-off limit within seconds. It saves pump energy and gas (case study 2) but should be combined with a lower minimum power or a minimum pump speed at low load. Combined with turndown 1:20 it gives no cycling and the lowest gas of the comfortable settings.
+- Hot water comfort mode is the other big source of starts (case study 1: 44 against 16 per day).
 
 ## Firmware for a microcontroller (STM32G474)
 
