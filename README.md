@@ -163,7 +163,9 @@ Combi boilers have an eco button. **Comfort** keeps the boiler hot all day, so h
 
 ![Case study 1](docs/case_dhw_comfort.png)
 
-**Result:** comfort costs 11 % more gas than eco and saves about 4 L of water and 40 s of waiting a day. Eco + demand gives most of that saving (3 L, 27 s, counting the water of the demand pulses) for only 2 % more gas, because it preheats exactly before the showers. Middle chart: seconds from opening the tap until hot water comes, 22 / 36 / 24 s at a tap next to the boiler. For the distant bathroom the pipe dominates: no setting makes hot water arrive quickly there. On the way we found that letting the 3-way valve rest at the hot water side saves up to 30 % of the hot water gas.
+**Result:** comfort costs 11 % more gas than eco and saves about 4 L of water and 40 s of waiting a day. Eco + demand gives most of that saving (3 L, 27 s, counting the water of the demand pulses) for only 2 % more gas, because it preheats exactly before the showers. Middle chart: seconds from opening the tap until hot water comes, 22 / 36 / 24 s at a tap next to the boiler.
+
+> **Note on the absolute times.** A real comfort combi gives hot water at a tap next to it within a few seconds; the model needs about 22 s. The transfer of the plate heat exchanger (`Gphe`) is chosen conservatively and the water in the pipe has to warm up first, so the absolute waiting times are too long. The result of this study is the difference between the settings, not the absolute seconds. For the distant bathroom the pipe dominates: no setting makes hot water arrive quickly there. On the way we found that letting the 3-way valve rest at the hot water side saves up to 30 % of the hot water gas.
 
 ### 2. Modulating pump: what happens over a whole winter day? *(energy)* · [details](docs/case_studies.md#cs2)
 
@@ -286,7 +288,7 @@ The reference data for the C++ back-to-back tests is regenerated with `export_re
 | Path | Content |
 |---|---|
 | `setup.m` | adds the MATLAB folders to the path |
-| `model/` | Simulink model `boiler_system.slx` (test harness, control software, plant), `Controller.slx`, all parameters in `init_params.m` |
+| `model/` | Simulink model `boiler_system.slx` (test harness, control software, plant); `Controller.slx`, the heating PI as a referenced model (Model Reference block `Control Software/Controller`, so it can be tested and generated on its own); all parameters in `init_params.m` |
 | `tests/` | MIL tests, one `report('REQ-...')` per requirement |
 | `case_studies/` | case study scripts and their figures |
 | `scripts/` | `export_ref.m`, `export_app_ref.m`: reference data for the C++ back-to-back tests |
