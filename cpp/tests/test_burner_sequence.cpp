@@ -349,7 +349,7 @@ TEST(BurnerSequence, PumpRunsWithTheRequest) {
     run(seq, p, 60, [](double) { return heat0(); }, &log);
     EXPECT_EQ(log.front().pump, 0.0);
     for (const auto& o : log) {
-        if (o.stateid >= 1 && o.stateid <= 3) EXPECT_EQ(o.pump, 1.0);
+        if (o.stateid >= 1 && o.stateid <= 3) { EXPECT_EQ(o.pump, 1.0); }
     }
 }
 

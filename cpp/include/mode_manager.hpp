@@ -58,7 +58,7 @@ private:
     void enterPreheat();
     bool comfortOn(const ModeInputs& in) const { return in.dhwcomfort == 0 && in.dhwen > 0 && in.Tdhw <= p_.Tkeepon; }
     bool dhwOn(const ModeInputs& in) const { return in.dhwen > 0 && in.ftap >= p_.flowon; }
-    bool chOn(const ModeInputs& in) const { return in.chen > 0 && in.chdem > 0; }
+    static bool chOn(const ModeInputs& in) { return in.chen > 0 && in.chdem > 0; }
     long ticksFor(double seconds) const;
 
     ModeParams p_;

@@ -5,7 +5,9 @@
 // unless a comment names a source.
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <cstdint>
 
 namespace boiler {
@@ -59,7 +61,7 @@ class PulseRate {
 public:
     explicit PulseRate(double taskPeriodS) : period_(taskPeriodS) {}
     void step(uint32_t counter) {
-        if (!started_) { for (auto& c : hist_) c = counter; started_ = true; }
+        if (!started_) { std::fill(std::begin(hist_), std::end(hist_), counter); started_ = true; }
         hist_[pos_] = counter;
         pos_ = (pos_ + 1) % (N + 1);
         const uint32_t oldest = hist_[pos_];          // N periods ago (ring of N + 1 values)

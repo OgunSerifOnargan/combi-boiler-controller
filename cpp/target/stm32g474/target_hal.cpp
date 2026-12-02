@@ -33,6 +33,7 @@ void delayCycles(uint32_t n) { for (volatile uint32_t i = 0; i < n; ++i) {} }
 
 }  // namespace
 
+// cppcheck-suppress functionStatic ; part of the HAL object's life cycle (called once before the first tick)
 void TargetHal::init() {
     // clocks: GPIOA, B, C and ADC12 on AHB2; TIM2, TIM3, TIM4 on APB1
     RCC().AHB2ENR |= (1u << 0) | (1u << 1) | (1u << 2) | (1u << 13);

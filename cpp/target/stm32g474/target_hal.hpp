@@ -16,6 +16,7 @@ namespace boiler {
 
 class TargetHal : public Hal {
 public:
+    // cppcheck-suppress functionStatic
     void init();   // clocks, pins, ADC, timers, watchdog; all outputs off
 
     uint16_t readAdc(AdcChannel ch) override;
