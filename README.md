@@ -163,7 +163,7 @@ Combi boilers have an eco button. **Comfort** keeps the boiler hot all day, so h
 
 ![Case study 1](docs/case_dhw_comfort.png)
 
-**Result:** comfort costs 11 % more gas than eco and saves about 4 L of water and 40 s of waiting a day. Eco + demand gives most of that saving (3 L, 27 s, counting the water of the demand pulses) for only 2 % more gas, because it preheats exactly before the showers. Middle chart: seconds from opening the tap until 40 °C water comes out, for the morning shower. For the distant bathroom the pipe dominates: no setting makes hot water arrive quickly there. On the way we found that letting the 3-way valve rest at the hot water side saves up to 30 % of the hot water gas.
+**Result:** comfort costs 11 % more gas than eco and saves about 4 L of water and 40 s of waiting a day. Eco + demand gives most of that saving (3 L, 27 s, counting the water of the demand pulses) for only 2 % more gas, because it preheats exactly before the showers. Middle chart: seconds from opening the tap until hot water comes, 22 / 36 / 24 s at a tap next to the boiler. For the distant bathroom the pipe dominates: no setting makes hot water arrive quickly there. On the way we found that letting the 3-way valve rest at the hot water side saves up to 30 % of the hot water gas.
 
 ### 2. Modulating pump: what happens over a whole winter day? *(energy)* · [details](docs/case_studies.md#cs2)
 
@@ -269,6 +269,7 @@ Case studies (long simulations; each writes its figure to `docs/`):
 
 ```matlab
 case_dhw_comfort         % 1: comfort / eco / eco + demand over one day (about 30 min)
+case_dhw_wait            % 1: seconds until hot water after opening the tap, per setting
 case_modpump             % 2: pump strategies over a winter day from a cold house (3 runs of 12 h)
 case_tuning              % 3: optimiser for the PI gains (long: many simulations)
 case_tuning_adopted      % 3: evaluates the adopted gains

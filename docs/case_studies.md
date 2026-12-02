@@ -25,7 +25,9 @@ Six simulation studies with the complete model. Every number comes from a script
 
 **Findings.**
 - Comfort saves about 4 L of water and 40 s of waiting per day (tap near the boiler) for 11 % more gas and almost three times the burner starts. *Eco + demand* gets most of that (3.1 L, 27 s) for 2 % more gas: the preheat happens only when it is needed. The water of the demand pulses (2 s at 8 L/min before each shower, 0.5 L a day) is counted as run off; the minute between pulse and shower is not counted as waiting (the user chooses it).
-- The middle chart answers the user's question for one standard case, the morning shower after the night: hot water (40 °C) comes 28 s (comfort), 39 s (eco) or 27 s (eco + demand) after opening the tap next to the boiler, and 43 / 54 / 42 s in the distant bathroom. Eco + demand helps exactly where the user gives the signal (before the showers) and nowhere else, which is why it costs so little gas. Every draw of the day:
+- The middle chart answers the user's question "I open the tap, after how many seconds does hot water come?" with one controlled experiment (`case_dhw_wait.m`: the boiler stood idle for 3 h, the tap is opened at 6 L/min): hot water (40 °C) comes after 22 s (comfort), 36 s (eco) or 24 s (eco + demand) at the tap next to the boiler, and after 41 / 56 / 44 s in the distant bathroom. The time depends a little on the tap flow (the cold water in the pipe has to run out first: 2 L take 20 s at 6 L/min). Eco + demand helps exactly where the user gives the signal (before the showers) and nowhere else, which is why it costs so little gas. Every draw of the day:
+
+  The waiting time of every draw of the simulated day (flows and idle times differ from draw to draw):
 
   | draw | near: comfort / eco / eco + demand | far: comfort / eco / eco + demand |
   |---|---|---|
