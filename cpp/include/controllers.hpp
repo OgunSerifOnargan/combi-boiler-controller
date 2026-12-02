@@ -148,7 +148,7 @@ public:
     explicit PumpSpeed(const ControlParams& p) : p_(p) {}
 
     double step(double pump, double Qout, double dhwmode, double Tflow, double Tret) {
-        double spd;
+        double spd = 0.0;
         if (pump <= 0) {
             spd = 0.0;
             I_ = 1.0;
