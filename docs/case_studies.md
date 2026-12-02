@@ -33,9 +33,11 @@ Six simulation studies with the complete model. Every number comes from a script
 
 <a id="cs2"></a>
 
-### 2. Modulating pump (`test_pump.m`, REQ-PM-005)
+### 2. Modulating pump (`case_modpump.m`, `test_pump.m`, REQ-PM-005)
 
-**Question.** What does Bosch service function 3-d1 (pump output proportional to the heat output) bring? **Method.** Room compensation (the room is held at its setpoint in both runs, so the comparison is at equal comfort), outdoor 0 °C (load about 4 kW, the burner modulates), 6 h, full speed against modulating (minimum 40 %). **Result.** Pump electrical energy 75 % lower, room −0.05 K, gas +0.4 %. Pump power model: 3 W fixed + 42 W × speed² (assumption; see case study 6).
+**Question.** What does Bosch service function 3-d1 (pump output proportional to the heat output) bring? **Method.** Room compensation (the room is held at its setpoint in both runs, so the comparison is at equal comfort), outdoor 0 °C (load about 4 kW, the burner modulates), 6 h, full speed against modulating (minimum 40 %). ![Modulating pump](case_modpump.png)
+
+**Result.** Over the last 4 h pump electrical energy 75 % lower (45 instead of 180 Wh), mean room −0.05 K, gas +0.4 %. The heat-up from a cold room is slower: the lower flow takes less heat to the radiators while the room controller raises the flow temperature (left: the speed settles near 45 %). Pump power model: 3 W fixed + 42 W × speed² (assumption; see case study 6). Script: `case_modpump.m`.
 
 **Correction of an earlier version.** The first version of this study ran with the heating curve at 10 °C and reported a return temperature 2.3 K lower and +0.43 % efficiency. The room ended cooler in that run: the lower flow delivered less heat, so the colder return was not a saving. At equal comfort the return temperature does not change in this model (see case study 6 for the reason). The pump energy saving remains.
 

@@ -167,7 +167,11 @@ Combi boilers have an eco button. **Comfort** keeps the boiler hot all day, so h
 
 ### 2. Modulating pump *(energy)* · [details](docs/case_studies.md#cs2)
 
-A pump that slows down with the burner power instead of running at full speed: 75 % less pump electricity in winter with the same room temperature and gas. An earlier version of this study also claimed a colder return and higher efficiency; that came from a room that ended cooler, and was corrected (see the details).
+A pump that slows down with the burner power instead of running at full speed. Winter day, room held at 21 °C:
+
+![Case study 2](docs/case_modpump.png)
+
+**Result:** about 75 % less pump electricity with the same room temperature and gas once the house is warm; the heat-up from a cold room is slower (about 0.2 K behind after 1 h). Pump power is modelled conservatively (3 W + 42 W × speed², assumption). An earlier version of this study also claimed a colder return and higher efficiency; that came from a room that ended cooler, and was corrected (see the details).
 
 ### 3. Retuning the PI controllers *(performance)* · [details](docs/case_studies.md#cs3)
 
@@ -257,6 +261,7 @@ Case studies (long simulations; each writes its figure to `docs/`):
 
 ```matlab
 case_dhw_comfort         % 1: comfort / eco / eco + demand over one day (about 30 min)
+case_modpump             % 2: modulating pump against full speed, winter day (2 runs of 6 h)
 case_tuning              % 3: optimiser for the PI gains (long: many simulations)
 case_tuning_adopted      % 3: evaluates the adopted gains
 case_robustness          % 4: 24 virtual boilers with +/-30 % plant values
