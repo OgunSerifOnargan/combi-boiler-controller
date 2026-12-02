@@ -46,9 +46,9 @@ std::string brokenRule(const AppInputs& raw, const AppOutputs& o, const AppParam
 // REQ-IN-004: safety invariants hold for random input sequences (fixed seeds, reproducible)
 TEST(Robustness, SafetyInvariantsUnderRandomInputs) {
     AppParams p;
-    p.ctrl.pumpmod = 1;
     long samples = 0;
     for (unsigned seed : {1u, 2u, 3u, 4u, 5u}) {
+        p.ctrl.pumpmod = static_cast<int>(seed % 3);   // all three pump strategies
         std::mt19937 rng(seed);
         std::uniform_real_distribution<double> u(0.0, 1.0);
         App app(p);
@@ -205,4 +205,37 @@ TEST(ModeManagerValve, RestPositionIsDhw) {
     EXPECT_EQ(o.mode, 1.0); EXPECT_EQ(o.vcmd, 0.0);
     in.chdem = 0; o = mm.step(in);                      // demand gone: Standby, valve back to DHW
     EXPECT_EQ(o.mode, 0.0); EXPECT_EQ(o.vcmd, 1.0);
+}
+
+// ===== Pump speed strategies (REQ-PM-006, REQ-PM-007) =====
+TEST(PumpSpeedRules, OffDhwAndMinimumPowerGiveFullSpeed) {
+    for (int mode : {0, 1, 2}) {
+        ControlParams p; p.pumpmod = mode;
+        PumpSpeed s(p);
+        EXPECT_EQ(s.step(0.0, 5000.0, 0.0, 60.0, 50.0), 0.0);          // pump off
+        EXPECT_EQ(s.step(1.0, 12000.0, 1.0, 60.0, 59.0), 1.0);         // DHW mode
+        EXPECT_EQ(s.step(1.0, p.Qmin, 0.0, 60.0, 59.0), 1.0);          // REQ-PM-006: burner at minimum power
+    }
+}
+
+TEST(PumpSpeedRules, ProportionalToBurnerPower) {
+    ControlParams p; p.pumpmod = 1;
+    PumpSpeed s(p);
+    EXPECT_EQ(s.step(1.0, 0.0, 0.0, 40.0, 38.0), p.pmin);              // burner off (overrun): minimum speed
+    EXPECT_NEAR(s.step(1.0, 0.5 * (p.Qmin + p.Qmax), 0.0, 60.0, 50.0), p.pmin + 0.5 * (1.0 - p.pmin), 1e-12);
+    EXPECT_EQ(s.step(1.0, p.Qmax, 0.0, 60.0, 40.0), 1.0);
+}
+
+TEST(PumpSpeedRules, DeltaTControlMovesTowardsTheTarget) {   // REQ-PM-007
+    ControlParams p; p.pumpmod = 2;
+    PumpSpeed s(p);
+    const double Q = 8000.0;                                   // modulating, above Qmin
+    double v = s.step(1.0, Q, 0.0, 60.0, 59.0);                // difference 1 K << dTpump: slows down
+    for (int k = 0; k < 2000; ++k) v = s.step(1.0, Q, 0.0, 60.0, 59.0);
+    EXPECT_EQ(v, p.pmin);
+    for (int k = 0; k < 2000; ++k) v = s.step(1.0, Q, 0.0, 60.0, 30.0);   // 30 K >> dTpump: speeds up
+    EXPECT_EQ(v, 1.0);
+    const double before = v;                                    // exactly on target: speed holds
+    for (int k = 0; k < 100; ++k) v = s.step(1.0, Q, 0.0, 60.0, 60.0 - p.dTpump);
+    EXPECT_EQ(v, before);
 }

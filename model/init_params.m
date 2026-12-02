@@ -189,9 +189,12 @@ nas       = round(tas/Tsch);   % -, anti-seizing idle time in chart samples (cha
 
 %% ===== modulating pump (PumpSpeed block in Control Software) =====
 % Bosch service function 3-d1 = 0: pump output proportional to the heat output, between a minimum and the maximum.
-pumpmod   = 0;       % -, 0 = pump at full speed when on, 1 = speed proportional to the burner power in CH mode
+pumpmod   = 0;       % -, 0 = pump at full speed when on, 1 = speed proportional to the burner power in CH mode, 2 = delta-T control in CH mode
 pmin      = 0.4;     % -, minimum pump speed (fraction of the full flow), assumption (Bosch 3-d3/3-d4 set the limits)
 Ppump     = 45;      % W, electrical power of the pump at full speed, assumption (high-efficiency circulator)
+dTpump    = 15;      % K, pumpmod 2: flow-return difference the pump speed PI holds, assumption (case study 6)
+Kppump    = 0.02;    % 1/K, pumpmod 2: proportional gain of the pump speed PI
+Kipump    = 0.002;   % 1/(K s), pumpmod 2: integral gain of the pump speed PI
 
 %% ===== thermostatic radiator valves (HeatingCircuit in Plant Model) =====
 % proportional TRV: fully open at Ttrvset - xptrv, closed at Ttrvset (room temperature); one lumped valve for the house.

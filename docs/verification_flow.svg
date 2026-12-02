@@ -15,11 +15,11 @@
     <rect x="990" y="78" width="180" height="104" rx="10" fill="#f3f3f3" stroke="#777"/>
   </g>
   <g text-anchor="middle" fill="#222">
-    <text x="130" y="104" font-weight="bold">Requirements</text><text x="130" y="126">85 IDs, 12 areas</text><text x="130" y="146">limits with reasons,</text><text x="130" y="164">assumptions marked</text>
+    <text x="130" y="104" font-weight="bold">Requirements</text><text x="130" y="126">87 IDs, 12 areas</text><text x="130" y="146">limits with reasons,</text><text x="130" y="164">assumptions marked</text>
     <text x="370" y="104" font-weight="bold">Simulink model</text><text x="370" y="126">control software +</text><text x="370" y="146">physical plant (boiler,</text><text x="370" y="164">house, tap, sensors)</text>
     <text x="610" y="104" font-weight="bold">MIL tests</text><text x="610" y="126">one or more scenarios</text><text x="610" y="146">per requirement, fault</text><text x="610" y="164">injection, PASS / FAIL</text>
-    <text x="850" y="104" font-weight="bold">Reference data</text><text x="850" y="126">inputs and outputs of</text><text x="850" y="146">the control software,</text><text x="850" y="164">41 scenarios, 214 641 samples</text>
-    <text x="1080" y="104" font-weight="bold">Case studies</text><text x="1080" y="126">energy, comfort,</text><text x="1080" y="146">tuning, robustness,</text><text x="1080" y="164">burner starts</text>
+    <text x="850" y="104" font-weight="bold">Reference data</text><text x="850" y="126">inputs and outputs of</text><text x="850" y="146">the control software,</text><text x="850" y="164">42 scenarios, 238 642 samples</text>
+    <text x="1080" y="104" font-weight="bold">Case studies</text><text x="1080" y="122">6 studies: energy,</text><text x="1080" y="140">comfort, tuning,</text><text x="1080" y="158">robustness, burner</text><text x="1080" y="176">starts, pump energy</text>
   </g>
   <g stroke="#444" stroke-width="1.5" fill="none" marker-end="url(#a)">
     <path d="M230,130 L268,130"/><path d="M470,130 L508,130"/><path d="M710,130 L748,130"/>
@@ -40,7 +40,7 @@
   </g>
   <g text-anchor="middle" fill="#222">
     <text x="130" y="274" font-weight="bold">Control software</text><text x="130" y="296">boiler::App: mode manager,</text><text x="130" y="316">controllers, burner sequence,</text><text x="130" y="334">input validation</text>
-    <text x="370" y="274" font-weight="bold">Unit and fuzz tests</text><text x="370" y="296">113 GoogleTest tests,</text><text x="370" y="316">1 000 000 random samples:</text><text x="370" y="334">safety rules always hold</text>
+    <text x="370" y="274" font-weight="bold">Unit and fuzz tests</text><text x="370" y="296">117 GoogleTest tests,</text><text x="370" y="316">1 000 000 random samples:</text><text x="370" y="334">safety rules always hold</text>
     <text x="610" y="274" font-weight="bold">Software in the loop</text><text x="610" y="296">signal layer + scheduler</text><text x="610" y="316">+ App on fake hardware</text><text x="610" y="334">(pins, pulses, NTC)</text>
     <text x="850" y="274" font-weight="bold">Back-to-back</text><text x="850" y="296">C++ fed with the logged</text><text x="850" y="316">inputs, every output equal</text><text x="850" y="334">in every sample</text>
     <text x="1080" y="274" font-weight="bold">STM32G474 build</text><text x="1080" y="296">register-level HAL,</text><text x="1080" y="316">12.8 KB flash,</text><text x="1080" y="334">3.0 KB RAM</text>
@@ -51,5 +51,5 @@
 
   <!-- CI band -->
   <rect x="30" y="374" width="1140" height="40" rx="8" fill="#f4eefb" stroke="#7a5aa8"/>
-  <text x="600" y="399" text-anchor="middle" fill="#222">GitHub Actions on every push: release and ASan/UBSan builds · line coverage 99 % · cppcheck · clang-tidy · requirement traceability (85 / 85) · firmware image</text>
+  <text x="600" y="399" text-anchor="middle" fill="#222">GitHub Actions on every push: release and ASan/UBSan builds · line coverage 99 % · cppcheck · clang-tidy · requirement traceability (87 / 87) · firmware image</text>
 </svg>

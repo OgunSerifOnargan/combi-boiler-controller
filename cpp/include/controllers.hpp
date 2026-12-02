@@ -39,9 +39,12 @@ struct ControlParams {
     // heating demand
     double Tsumoff = 20.0, Tsumon = 18.0;             // degC outdoor, hcmode 2
     double dTthoff = 1.0, dTthon = 0.5;               // K above Troomset, hcmode 3
-    // modulating pump (Bosch 3-d1)
+    // modulating pump
     int    pumpmod = 0;                               // 0 full speed when on, 1 proportional to the burner power in CH
+                                                      // (Bosch 3-d1), 2 delta-T control in CH
     double pmin = 0.4;                                // minimum speed (fraction of the full flow)
+    double dTpump = 15.0;                             // K, pumpmod 2: flow-return difference held by the speed PI
+    double Kppump = 0.02, Kipump = 0.002;             // pumpmod 2: PI gains (1/K, 1/(K s))
 };
 
 class SetpointGenerator {
@@ -136,12 +139,37 @@ private:
     Relay summer_, thermostat_;
 };
 
-// Pump speed (fraction of the full flow) from the pump command of the burner sequence (Simulink: PumpSpeed)
-inline double pumpSpeed(const ControlParams& p, double pump, double Qout, double dhwmode) {
-    if (pump <= 0) return 0.0;
-    if (p.pumpmod == 0 || dhwmode > 0) return 1.0;
-    const double f = clamp((Qout - p.Qmin) / (p.Qmax - p.Qmin), 0.0, 1.0);
-    return p.pmin + (1.0 - p.pmin) * f;
-}
+// Pump speed (fraction of the full flow) from the pump command of the burner sequence (Simulink: PumpSpeed).
+// pumpmod 0: full speed when on. 1: CH mode, proportional to the burner power. 2: CH mode, PI keeps
+// Tflow - Tret near dTpump. Modes 1 and 2: full speed while the burner runs at its minimum power (fewer burner
+// starts at low load, case study 5). DHW mode: full speed. The PI state tracks the speed set by any other rule.
+class PumpSpeed {
+public:
+    explicit PumpSpeed(const ControlParams& p) : p_(p) {}
+
+    double step(double pump, double Qout, double dhwmode, double Tflow, double Tret) {
+        double spd;
+        if (pump <= 0) {
+            spd = 0.0;
+            I_ = 1.0;
+        } else if (p_.pumpmod == 0 || dhwmode > 0 || (Qout > 0 && Qout <= p_.Qmin)) {
+            spd = 1.0;
+            I_ = 1.0;
+        } else if (p_.pumpmod == 1) {
+            const double f = clamp((Qout - p_.Qmin) / (p_.Qmax - p_.Qmin), 0.0, 1.0);
+            spd = p_.pmin + (1.0 - p_.pmin) * f;
+            I_ = spd;
+        } else {
+            const double e = (Tflow - Tret) - p_.dTpump;
+            spd = clamp(p_.Kppump * e + I_, p_.pmin, 1.0);
+            I_ = clamp(I_ + p_.Kipump * p_.Ts * e, p_.pmin, 1.0);
+        }
+        return spd;
+    }
+
+private:
+    ControlParams p_;
+    double I_ = 1.0;
+};
 
 }  // namespace boiler

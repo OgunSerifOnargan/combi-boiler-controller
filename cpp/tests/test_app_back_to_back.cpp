@@ -43,6 +43,7 @@ AppParams toParams(const std::map<std::string, double>& m) {
     c.Kpdhw = m.at("Kpdhw"); c.Kidhw = m.at("Kidhw"); c.Ktdhw = m.at("Ktdhw"); c.Hon = m.at("Hon"); c.Hoff = m.at("Hoff");
     c.flowon = m.at("flowon"); c.flowoff = m.at("flowoff"); c.ffon = m.at("ffon"); c.cpw = m.at("cpw"); c.Tin = m.at("Tin");
     if (m.count("pumpmod")) { c.pumpmod = static_cast<int>(m.at("pumpmod")); c.pmin = m.at("pmin"); }
+    if (m.count("dTpump")) { c.dTpump = m.at("dTpump"); c.Kppump = m.at("Kppump"); c.Kipump = m.at("Kipump"); }
     c.Tsumoff = m.at("Tsumoff"); c.Tsumon = m.at("Tsumon"); c.dTthoff = m.at("dTthoff"); c.dTthon = m.at("dTthon");
 
     ModeParams& mp = a.mode;
@@ -121,5 +122,6 @@ TEST(AppBackToBack, FrostProtection) { compare("frost"); }
 TEST(AppBackToBack, AntiSeizing)   { compare("antiseize"); }
 TEST(AppBackToBack, FlameLoss)     { compare("flameloss"); }
 TEST(AppBackToBack, ModulatingPump) { compare("pumpmod"); }
+TEST(AppBackToBack, DeltaTPump) { compare("pumpdt"); }
 TEST(AppBackToBack, ComfortPreheat) { compare("comfort"); }
 TEST(AppBackToBack, EcoDemandSignal) { compare("ecodemand"); }

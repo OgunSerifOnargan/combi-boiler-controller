@@ -96,10 +96,12 @@ PumpSpeed block in the Control Software (Bosch service function 3-d1: pump outpu
 | ID | Requirement | Test |
 |---|---|---|
 | REQ-PM-001 | With `pumpmod` = 0 the pump speed equals the on/off pump command of the burner sequence (old behaviour). | test_pump.m |
-| REQ-PM-002 | With `pumpmod` = 1 in CH mode the speed is `pmin + (1 - pmin)` times the power fraction `(Qout - Qmin)/(Qmax - Qmin)`, limited to 0 ... 1, and `pmin` while the pump runs with the burner off. | test_pump.m, back-to-back `pumpmod` |
+| REQ-PM-002 | With `pumpmod` = 1 in CH mode the speed is `pmin + (1 - pmin)` times the power fraction `(Qout - Qmin)/(Qmax - Qmin)`, limited to 0 ... 1, and `pmin` while the pump runs with the burner off (except REQ-PM-006). | test_pump.m, back-to-back `pumpmod` |
 | REQ-PM-003 | In DHW mode the pump runs at full speed. | test_pump.m |
 | REQ-PM-004 | The minimum speed causes no circulation fault (the flow switch closes at the minimum flow). | test_pump.m |
-| REQ-PM-005 | At part load (heating curve, outdoor 10 °C, 2 h) the modulating pump lowers the mean return temperature by at least 1 K, does not lower the burner efficiency and halves the pump energy at least. | test_pump.m |
+| REQ-PM-005 | At equal comfort (room compensation, outdoor 0 °C, load about 4 kW above `Qmin` so the burner modulates, 6 h, last 4 h evaluated) the modulating pump at least halves the pump energy, while the mean room temperature stays within ±0.2 K and the gas within ±1 % of the full-speed run. Changed from a heating-curve run at 10 °C: there a lower flow delivered less heat (the room ended cooler), so its lower return temperature was not a saving; and at 10 °C the load is below `Qmin`, where REQ-PM-006 runs the pump at full speed. | test_pump.m |
+| REQ-PM-006 | With `pumpmod` = 1 or 2 the pump runs at full speed while the burner runs at its minimum power `Qmin` (the radiators take the surplus, the burn lasts longer). At low load (heating curve, outdoor 14 °C, 2 h) the burner starts are at most 10 % above those at full speed. Reason: at minimum flow the small water volume of the boiler reached the switch-off temperature within seconds (case study 5: 416 instead of 116 starts per day). | test_pump.m, C++ `PumpSpeedRules` |
+| REQ-PM-007 | With `pumpmod` = 2 a PI controller sets the speed between `pmin` and 1 so that the flow-return difference approaches `dTpump`; while it is not saturated the mean difference is within ±1 K of `dTpump` (outdoor -5 °C, `dTpump` = 5 K, last hour of 2 h). The 1 K band covers the lag of the return sensor. | test_pump.m, back-to-back `pumpdt`, C++ `PumpSpeedRules` |
 
 ## Thermostatic radiator valves (TRV)
 

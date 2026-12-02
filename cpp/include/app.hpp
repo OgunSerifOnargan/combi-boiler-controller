@@ -75,6 +75,7 @@ private:
     ChDemand demand_;
     ModeManager mode_;
     BurnerSequence seq_;
+    PumpSpeed pump_;
 };
 
 }  // namespace boiler

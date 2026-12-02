@@ -139,9 +139,16 @@ Result (fixed flow setpoint 60 °C, outdoor 5 °C, 4 h): without TRVs the room o
 
 <a id="modulating-pump"></a>
 
-### Modulating pump (`PumpSpeed`, Bosch service function 3-d1)
+### Pump speed (`PumpSpeed`, Bosch service function 3-d1)
 
-With `pumpmod` = 1 the pump speed in CH mode follows the burner power: `pmin` (0.4, assumption) at `Qmin` and while the burner is off, full speed at `Qmax`; in DHW mode always full speed. With `pumpmod` = 0 (default) the pump runs at full speed when it is on. The water flow in the plant is proportional to the speed; the flow feedback of the chart only says "the pump runs and water flows" (a flow switch closes already at the minimum speed), so the circulation check (fault 10) is not affected. Result at part load (heating curve, outdoor 10 °C, 2 h): return temperature 2.3 K lower (39.2 instead of 41.5 °C), burner efficiency +0.43 % (more condensation), pump electrical energy 93 % lower (power ~ speed³, assumption). The room ends about 0.2 K cooler, so the gas figures are not compared directly.
+The MATLAB Function `PumpSpeed` (inputs pump command, `Qout`, `dhwmode`, `Tflow`, `Tret`; discrete at `Tsch`) sets the pump speed as a fraction of the full flow; the water flow in the plant is proportional to it (assumption: no hydraulic pressure model).
+- `pumpmod` = 0 (default): full speed when the pump runs.
+- `pumpmod` = 1: CH mode, proportional to the burner power: `pmin` (0.4, assumption) at `Qmin` and while the burner is off (overrun), full speed at `Qmax`.
+- `pumpmod` = 2: CH mode, a PI controller (`Kppump`, `Kipump`) sets the speed between `pmin` and 1 so that `Tflow - Tret` approaches `dTpump`; its state tracks the speed whenever another rule sets it (bumpless).
+- Modes 1 and 2 run at full speed while the burner runs at its minimum power (REQ-PM-006): the radiators take the surplus and the burn lasts longer (case study 5: 112 instead of 416 starts per day).
+- DHW mode: always full speed.
+
+The flow feedback of the chart only says "the pump runs and water flows" (a flow switch closes already at the minimum speed), so the circulation check (fault 10) is not affected. Results: [case study 2 and 6](case_studies.md#cs6).
 
 <a id="dhw"></a>
 

@@ -1,7 +1,7 @@
 # Hydronic boiler controller
 
 [![CI](https://github.com/OgunSerifOnargan/hydronic-boiler-controller/actions/workflows/ci.yml/badge.svg)](https://github.com/OgunSerifOnargan/hydronic-boiler-controller/actions/workflows/ci.yml)
-![requirements](https://img.shields.io/badge/requirements-85%2F85%20tested-2ea44f)
+![requirements](https://img.shields.io/badge/requirements-87%2F87%20tested-2ea44f)
 ![coverage](https://img.shields.io/badge/line%20coverage-99%25-2ea44f)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C)
 ![firmware](https://img.shields.io/badge/STM32G474-12.8%20KB%20flash-03234B)
@@ -21,12 +21,12 @@ The flow temperature setpoint comes from one of three methods, chosen by the ins
 
 | | |
 |---|---|
-| **85** requirements with IDs | every one checked by at least one test ([traceability matrix](requirements/traceability.md)) |
-| **214 641** samples, **41** scenarios | C++ and Simulink give identical outputs in every sample ([back-to-back](docs/verification.md)) |
+| **87** requirements with IDs | every one checked by at least one test ([traceability matrix](requirements/traceability.md)) |
+| **238 642** samples, **42** scenarios | C++ and Simulink give identical outputs in every sample ([back-to-back](docs/verification.md)) |
 | **1 000 000** random samples | the safety rules hold in every one (fuzz test: gas only in ignition/run, all off in lockout, ...) |
 | **99 %** line coverage | of the C++ control software, plus cppcheck and clang-tidy in CI |
 | **12.8 KB** flash, **3.0 KB** RAM | firmware image for an STM32G474 (Cortex-M4F), built in CI from the same sources as the PC tests. Small enough for much cheaper chips such as a Cortex-M0+ or a PIC32 ([estimate and options](docs/firmware.md#optimisation)) |
-| **5** case studies | [1 Comfort vs. eco hot water](docs/case_studies.md#cs1) (energy, comfort) · [2 Modulating pump](docs/case_studies.md#cs2) (energy) · [3 PI controller retuning](docs/case_studies.md#cs3) (performance) · [4 Robustness on 24 virtual boilers](docs/case_studies.md#cs4) (stability) · [5 Burner starts at low load](docs/case_studies.md#cs5) (component life) |
+| **6** case studies | [1 Comfort vs. eco hot water](docs/case_studies.md#cs1) (energy, comfort) · [2 Modulating pump](docs/case_studies.md#cs2) (energy) · [3 PI controller retuning](docs/case_studies.md#cs3) (performance) · [4 Robustness on 24 virtual boilers](docs/case_studies.md#cs4) (stability) · [5 Burner starts at low load](docs/case_studies.md#cs5) (component life) · [6 Pump speed rule](docs/case_studies.md#cs6) (energy) |
 
 ## Done
 
@@ -34,7 +34,7 @@ The flow temperature setpoint comes from one of three methods, chosen by the ins
 - **Hot water** with priority over heating, 3-way valve, PI with flow feed-forward, comfort / eco / eco + demand like the eco button of real combis
 - **Protection functions:** frost protection, pump and valve anti-seizing, pump overrun, 11 fault codes with lockout and reset limit
 - **Whole control software in C++17**, identical to the Simulink model sample by sample, plus signal layer, scheduler and STM32 firmware
-- **Verification:** 85 requirements, MIL tests, unit, fuzz and back-to-back tests, 99 % coverage, CI on every push
+- **Verification:** 87 requirements, MIL tests, unit, fuzz and back-to-back tests, 99 % coverage, CI on every push
 
 <details>
 <summary><b>▼ Show everything that is done (grouped, 23 items): click here</b></summary>
@@ -46,7 +46,7 @@ The flow temperature setpoint comes from one of three methods, chosen by the ins
 - Hot water PI with flow feed-forward; hot water has absolute priority; two heat exchangers in series modelled
 - [Mode manager](docs/design.md#mode-manager): Standby, CH, DHW, **frost protection** (pump and burner at low flow temperature), **anti-seizing** (pump and 3-way valve moved after 24 h idle), **preheat** (comfort / eco / eco + demand)
 - 3-way valve rests at the hot water side, so the heat stays in the boiler when no heating is wanted (found in case study 1)
-- Pump: temperature-dependent overrun (60 ... 120 s), intelligent shutdown (Bosch 3-d2), [modulating pump](docs/design.md#modulating-pump) (Bosch 3-d1)
+- Pump: temperature-dependent overrun (60 ... 120 s), intelligent shutdown (Bosch 3-d2), [speed rules](docs/design.md#modulating-pump): proportional to the burner power (Bosch 3-d1) or flow-return difference control, full speed at minimum burner power
 
 #### Safety layer ([burner sequence](docs/design.md#burner-sequence))
 - Pre-purge, ignition with flame proving, run, post-purge, wait, lockout
@@ -59,18 +59,26 @@ The flow temperature setpoint comes from one of three methods, chosen by the ins
 - Plate heat exchanger, pipe to the tap (5 segments), tap profile of one day, standby heat losses
 - Fault injection: sensor offset, pump failure and glitches, water pressure loss, STB, flame failure, false flame
 
-#### Firmware and hardware ([firmware](docs/firmware.md), [hardware interface](docs/hardware_interface.md))
+##### 6. Which pump speed rule saves the most electricity? *(energy)* · [details](docs/case_studies.md#cs6)
+
+The pump speed can follow the burner power, or a controller can hold the temperature difference between flow and return at a target (ΔT). We compared six rules with the room held at 21 °C in every run, so that comfort is equal, on a spring and a winter day.
+
+![Case study 6](docs/case_pump.png)
+
+**Result:** in winter a speed rule cuts the pump electricity by about 90 % (1080 → 60 Wh a day) with the same room temperature, gas and burner starts; in spring by about 45 %. A ΔT target of 10 K with a 30 % minimum speed is the best rule; below 10 K the target is reached only at high flow. The lumped radiator model cannot show the extra condensing gain of a colder return; this is stated as a limit.
+
+## Firmware and hardware ([firmware](docs/firmware.md), [hardware interface](docs/hardware_interface.md))
 - Hardware abstraction layer with a fake (PC) and a register-level STM32G474 implementation
 - Signal layer: NTC table with open/short detection, pressure sensor, debounce, pulse rates (fan tach, flow turbine), fan speed PI
 - Scheduler: 1 ms tick, 10 ms I/O task, 100 ms application task; startup code, linker script, firmware image built in CI
 - Pin map of a reference board, [FMEA-lite with 28 failure modes](docs/hardware_interface.md#fmea) including what is not detected
 
 #### Verification ([verification](docs/verification.md))
-- 85 requirements with IDs and reasons for every limit; [traceability matrix](requirements/traceability.md) generated and checked in CI
-- MIL tests in MATLAB for every requirement; back-to-back C++ against Simulink (41 scenarios)
-- 113 GoogleTest tests: unit, boundary values, input validation, 1 000 000-sample fuzz test of the safety rules, software-in-the-loop on fake hardware
+- 87 requirements with IDs and reasons for every limit; [traceability matrix](requirements/traceability.md) generated and checked in CI
+- MIL tests in MATLAB for every requirement; back-to-back C++ against Simulink (42 scenarios)
+- 117 GoogleTest tests: unit, boundary values, input validation, 1 000 000-sample fuzz test of the safety rules, software-in-the-loop on fake hardware
 - CI: release build, AddressSanitizer/UBSan build, coverage, cppcheck, clang-tidy, firmware build
-- [Five case studies](docs/case_studies.md) with scripts and figures
+- [Six case studies](docs/case_studies.md) with scripts and figures
 
 </details>
 <hr>
@@ -98,7 +106,6 @@ Planned, not done. The five most important:
 - Glitch injection in the Simulink model (short glitches are tested in C++ only)
 
 #### Control and comfort
-- Minimum pump speed at low load: the modulating pump alone increases burner starts ([case study 5](docs/case_studies.md#cs5))
 - Adaptive or scheduled heating gains for large plant spreads ([case study 4](docs/case_studies.md#cs4))
 - Smooth hand-over from hot water back to heating (heating PI windup, hot primary water to the radiators)
 - Windup handling during the burner start sequence
@@ -107,8 +114,9 @@ Planned, not done. The five most important:
 - Frost protection also from the outdoor or room temperature
 
 #### Plant model fidelity
+- Radiator with several segments, so that a lower pump flow gives a colder return and more condensing ([case study 6](docs/case_studies.md#cs6))
 - Metal node of the heat exchanger (residual heat after the burn), realistic plate heat exchanger transfer (`Gphe` is conservative)
-- Partly blocked circuit, air in the pump, pressure physics of the water circuit
+- Pressure physics of the water circuit (now flow ∝ pump speed, an assumption), so that a pressure-controlled pump (constant or proportional head as the TRVs close) can be modelled; partly blocked circuit, air in the pump
 - Multi-zone house, hydraulic balancing, solar and internal gains
 - Mains temperature sensor and varying inlet temperature
 
@@ -119,6 +127,7 @@ Planned, not done. The five most important:
 - Fixed-point arithmetic (best done with Simulink Fixed-Point Designer)
 - HAL by templates instead of virtual functions; LTO and `-Os` tuning
 - Start-up and periodic self-tests ("class B"); fault history in non-volatile memory
+- Flow estimated from the speed and power feedback of the pump (no flow sensor), for circulation and dry-run checks
 - Protocol to the display board
 
 #### Process
@@ -158,7 +167,7 @@ Combi boilers have an eco button. **Comfort** keeps the boiler hot all day, so h
 
 ### 2. Modulating pump *(energy)* · [details](docs/case_studies.md#cs2)
 
-A pump that slows down at part load instead of running at full speed: return water 2.3 K colder (more condensation, efficiency +0.43 %) and 93 % less pump electricity.
+A pump that slows down with the burner power instead of running at full speed: 91 % less pump electricity in winter with the same room temperature and gas. An earlier version of this study also claimed a colder return and higher efficiency; that came from a room that ended cooler, and was corrected (see the details).
 
 ### 3. Retuning the PI controllers *(performance)* · [details](docs/case_studies.md#cs3)
 
@@ -180,7 +189,7 @@ Every burner start wears the ignition electrode, gas valve and fan. In spring an
 
 ![Case study 5](docs/case_cycling.png)
 
-**Result:** a longer anti-cycling time does nothing here, a wider hysteresis halves the starts, and a burner that can turn down further (1:20) removes the cycling completely. The modulating pump of case study 2 alone makes cycling much worse: at minimum flow the small water volume in the boiler reaches the switch-off temperature within seconds. So the pump must not slow down while the burner is already at its minimum power; this fix is listed under further work.
+**Result:** a longer anti-cycling time does nothing here, a wider hysteresis halves the starts, and a burner that can turn down further (1:20) removes the cycling completely. The first version of the modulating pump (case study 2) made it much worse: 416 starts a day, because at minimum flow the small water volume in the boiler reached the switch-off temperature within seconds. **Fixed:** the pump now runs at full speed while the burner is at its minimum power, so the radiators take the surplus heat. Starts fell to 112 a day, fewer than with a constant-speed pump.
 
 ## Firmware and hardware
 
@@ -240,7 +249,7 @@ test_dhw                 % hot water: time to temperature, tap flow steps, prior
 test_burner              % burner gas interface (REQ-BR)
 test_valve               % 3-way valve and plate heat exchanger (REQ-VL)
 test_mode                % mode manager: modes, frost protection, anti-seizing, comfort / eco (REQ-MM)
-test_pump                % modulating pump (REQ-PM)
+test_pump                % pump speed rules: proportional, delta-T, low-load rule (REQ-PM)
 test_trv                 % thermostatic radiator valves as a disturbance (REQ-TRV)
 ```
 
@@ -253,6 +262,7 @@ case_tuning_adopted      % 3: evaluates the adopted gains
 case_robustness          % 4: 24 virtual boilers with +/-30 % plant values
 case_robustness_chscan   % 4: heating gains between the old and the optimised set
 case_cycling             % 5: burner starts at low load (8 settings, 8 h each)
+case_pump                % 6: pump speed rules at equal comfort (12 runs of 10 h)
 ```
 
 The reference data for the C++ back-to-back tests is regenerated with `export_ref` and `export_app_ref`.

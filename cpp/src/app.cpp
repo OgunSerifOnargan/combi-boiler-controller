@@ -33,7 +33,7 @@ AppInputs sanitize(const AppInputs& in, const InputLimits& lim) {
 }
 
 App::App(const AppParams& p)
-    : ctrl_(p.ctrl), setpoint_(p.ctrl), ch_(p.ctrl), dhw_(p.ctrl), demand_(p.ctrl), mode_(p.mode), seq_(p.seq) {}
+    : ctrl_(p.ctrl), setpoint_(p.ctrl), ch_(p.ctrl), dhw_(p.ctrl), demand_(p.ctrl), mode_(p.mode), seq_(p.seq), pump_(p.ctrl) {}
 
 AppOutputs App::step(const AppInputs& raw) {
     const AppInputs in = sanitize(raw, lim_);
@@ -60,7 +60,7 @@ AppOutputs App::step(const AppInputs& raw) {
     si.fanrpm = in.fanrpm; si.pwater = in.pwater; si.stb = in.stb; si.flowfb = in.flowfb;
     si.pumpreq = out.mode.pumpreq; si.dhwmode = out.mode.dhwmode;
     out.seq = seq_.step(si);
-    out.pumpspd = pumpSpeed(ctrl_, out.seq.pump, out.seq.Qout, out.mode.dhwmode);
+    out.pumpspd = pump_.step(out.seq.pump, out.seq.Qout, out.mode.dhwmode, in.Tflow, in.Tret);
     return out;
 }
 

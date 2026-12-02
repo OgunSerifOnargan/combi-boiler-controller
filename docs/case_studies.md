@@ -1,6 +1,6 @@
 # Case studies
 
-Five simulation studies with the complete model. Every number comes from a script in the repository; plant values are assumptions (marked in `init_params.m`).
+Six simulation studies with the complete model. Every number comes from a script in the repository; plant values are assumptions (marked in `init_params.m`).
 
 [← back to the README](../README.md)
 
@@ -35,7 +35,9 @@ Five simulation studies with the complete model. Every number comes from a scrip
 
 ### 2. Modulating pump (`test_pump.m`, REQ-PM-005)
 
-**Question.** What does Bosch service function 3-d1 (pump output proportional to the heat output) bring at part load? **Method.** Heating curve, outdoor 10 °C, 2 h, full speed against modulating (minimum 40 %). **Result.** Return temperature 2.3 K lower (39.2 instead of 41.5 °C), burner efficiency +0.43 % (more condensation), pump electrical energy 93 % lower (assumption: power ~ speed³). The room ends about 0.2 K cooler, so gas is not compared directly.
+**Question.** What does Bosch service function 3-d1 (pump output proportional to the heat output) bring? **Method.** Room compensation (the room is held at its setpoint in both runs, so the comparison is at equal comfort), outdoor 0 °C (load about 4 kW, the burner modulates), 6 h, full speed against modulating (minimum 40 %). **Result.** Pump electrical energy 91 % lower (assumption: power ~ speed³), room −0.05 K, gas +0.4 %.
+
+**Correction of an earlier version.** The first version of this study ran with the heating curve at 10 °C and reported a return temperature 2.3 K lower and +0.43 % efficiency. The room ended cooler in that run: the lower flow delivered less heat, so the colder return was not a saving. At equal comfort the return temperature does not change in this model (see case study 6 for the reason). The pump energy saving remains.
 
 <a id="cs3"></a>
 
@@ -91,13 +93,44 @@ Hot water with the optimised gains: time limit missed on 0 plants (present gains
 | anti-cycling 180 s or 300 s | 116 | 6.2 K | same | 31.2 kWh | 10.8 |
 | burner hysteresis ±5 K | 60 | 10.1 K | 20.6 ... 20.9 °C | 31.7 kWh | 20.8 |
 | Qmin 1.2 kW (turndown 1:20) | 0 | 0.0 K | 20.5 ... 20.8 °C | 31.3 kWh | no cycling |
-| modulating pump | 416 | 6.2 K | 20.1 ... 20.2 °C | 28.1 kWh | 3.0 |
+| modulating pump (with the low-load rule) | 112 | 6.2 K | 20.5 ... 20.8 °C | 31.2 kWh | 11.2 |
+| modulating pump, first version (no low-load rule) | 416 | 6.2 K | 20.1 ... 20.2 °C | 28.1 kWh | 3.0 |
 | heating curve 5 K lower | 112 | 6.1 K | 19.0 ... 19.3 °C | 22.5 kWh | 11.2 |
-| 180 s + Qmin 1.2 kW + modulating pump | 0 | 0.3 K | 20.2 ... 20.4 °C | 29.5 kWh | no cycling |
+| 180 s + Qmin 1.2 kW + modulating pump | 0 | 0.1 K | 20.4 ... 20.7 °C | 30.9 kWh | no cycling |
 
 **Findings.**
 - The anti-cycling time does nothing here: each off period already lasts about 6 minutes, longer than even 300 s. It only helps when the off times are short (narrow hysteresis, small water volume).
 - A wider hysteresis halves the starts but widens the flow temperature swing from 6 to 10 K; the heavy house hides that (the room range hardly changes).
 - The real lever is the burner turndown: with 1:20 the burner modulates down to the load and does not cycle at all.
-- The modulating pump alone makes cycling much worse (416 starts): at minimum flow the small water volume in the boiler heats up to the switch-off limit within seconds. It saves pump energy and gas (case study 2) but should be combined with a lower minimum power or a minimum pump speed at low load. Combined with turndown 1:20 it gives no cycling and the lowest gas of the comfortable settings.
+- The first version of the modulating pump made cycling much worse (416 starts, 3 years to the assumed ignition rating): the burner at minimum power gives more heat than the house needs, and at minimum flow the small water volume in the boiler reached the switch-off temperature within seconds. Its lower gas (28.1 kWh) only came from a cooler room. **Fix (REQ-PM-006):** while the burner runs at minimum power the pump runs at full speed, so the radiators take the surplus and the burn lasts longer. Result: 112 starts, fewer than at constant full speed (116), with the same comfort and gas. The pump still slows down when the burner modulates and when it is off (case study 6).
 - Hot water comfort mode is the other big source of starts (case study 1: 44 against 16 per day).
+
+<a id="cs6"></a>
+
+### 6. Pump energy: which speed rule? (`case_pump.m`)
+
+**Question.** The circulation pump runs most of the year. How much of its electricity can a speed rule save without losing comfort, gas efficiency or burner life? **Rules** (`pumpmod`, in the control software block `PumpSpeed`):
+- 0: full speed whenever the pump runs;
+- 1: speed proportional to the burner power (Bosch 3-d1);
+- 2: a PI controller sets the speed so that the flow-return difference approaches a target `dTpump` (slower when the difference is small);
+- rules 1 and 2 run at full speed while the burner is at its minimum power (case study 5).
+
+**Method.** Room compensation holds the room at 21 °C in every run, so every number is compared at equal comfort (with the heating curve alone a lower flow only makes the house colder, which looks like a gas saving but is not). Spring (outdoor 14 °C, the load is below the minimum burner power) and winter (0 °C, the burner modulates); 10 h simulated, the last 6 h scaled to a day; pump power = 45 W × speed³ (assumption).
+
+![Pump speed rule](case_pump.png)
+
+| rule | pump, spring | pump, winter | gas against full speed | burner starts, spring |
+|---|---|---|---|---|
+| full speed | 1080 Wh/day | 1080 Wh/day | | 120 |
+| proportional to power | 588 | 95 | +0.3 / +0.2 % | 116 |
+| ΔT 5 K | 615 | 479 | +0.5 / +0.1 % | 112 |
+| ΔT 10 K | 600 | 69 | +1.2 / +0.2 % | 116 |
+| ΔT 15 K | 593 | 69 | +0.8 / +0.2 % | 116 |
+| **ΔT 10 K, minimum speed 30 %** | **577** | **60** | +0.3 / +0.2 % | 112 |
+
+**Findings.**
+- In winter every modulating rule except ΔT 5 K cuts the pump electricity by about 90 % (1080 → 60 ... 95 Wh/day, about 200 kWh over a heating season of 200 days, assumption). In spring the saving is about 45 %: while the burner is on it runs at minimum power, so the low-load rule keeps the pump at full speed.
+- ΔT 5 K is too small a target in winter: the difference is reached only at high flow. Targets of 10 ... 15 K give the same result: the speed then sits at its minimum, which becomes the real limit (30 % instead of 40 % saves a further 10 ... 25 Wh/day). How low it may go depends on the flow switch and on the radiators that must still get water; 30 % is an assumption.
+- Comfort and burner starts are unchanged. Gas changes by at most +1.2 % (spring, ΔT 10 K, about 0.4 kWh/day), of the same order as the electricity saved; the starts in that window differ by one or two, which changes the gas a little, so a part of this is the evaluation window and not the rule.
+- **The return temperature does not change** (57.1 °C in winter for every rule), so there is no extra condensing gain. This is a limit of the model, not a physical result: the radiator is one lumped node and the return equals its temperature, which is set by the heat the radiator must give off. In a real radiator the water cools along the way, and at lower flow it leaves colder. A radiator model with several segments (like the pipe to the tap) would show this; it is listed as further work.
+- Recommended setting: ΔT 10 K with the lowest minimum speed the hydraulics allow. The model default stays at full speed (`pumpmod` = 0) so that all other tests keep their reference; in a product the speed rule is an installer setting.

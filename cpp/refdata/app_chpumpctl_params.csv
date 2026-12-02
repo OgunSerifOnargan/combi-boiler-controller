@@ -41,6 +41,9 @@ dTthon,0.5
 pumpctl,1
 pumpmod,0
 pmin,0.4
+dTpump,15
+Kppump,0.02
+Kipump,0.002
 Tkeepon,40
 Tkeepoff,45
 tpulse,5
