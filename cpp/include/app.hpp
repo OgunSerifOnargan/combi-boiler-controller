@@ -1,0 +1,63 @@
+// app.hpp
+// The complete control software of the boiler (Simulink: subsystem "Control Software" of isitici.slx).
+// One call of step() per control sample (Ts = 0.1 s): sensor readings and user settings in, actuator commands out.
+//
+//   SetpointGenerator -> ChController --Qch--+
+//   ChDemand ---------------------chdem------+--> ModeManager --Qreq, pumpreq, dhwmode--> BurnerSequence
+//   DhwController ----------------Qdhw-------+          |vcmd                                |Qout, fan, gas, ignitor, pump
+//
+// Application layer (what the boiler does) and safety layer (may the burner run) stay separate classes.
+// No heap, no exceptions, no hardware access: the HAL / signal layer converts pins to these engineering units.
+#pragma once
+
+#include "burner_sequence.hpp"
+#include "controllers.hpp"
+#include "mode_manager.hpp"
+
+namespace boiler {
+
+struct AppParams {
+    ControlParams ctrl;
+    ModeParams mode;
+    Params seq;      // burner sequence (safety layer)
+};
+
+struct AppInputs {
+    // user panel
+    double chen = 0.0, dhwen = 0.0;       // > 0: heating / hot water enabled
+    double tsetch = 60.0;                 // degC, heating setpoint (hcmode 1)
+    double Tdhwset = 45.0;                // degC, hot water setpoint
+    // sensors (engineering units from the signal layer)
+    double Tflow = 0.0;                   // degC, flow temperature for the safety layer (safety NTC)
+    double Tsens = 0.0;                   // degC, flow temperature for control (control NTC)
+    double Tret = 0.0;                    // degC, return temperature
+    double Tdhw = 0.0;                    // degC, hot water outlet temperature
+    double ftap = 0.0;                    // L/min, hot water flow
+    double Toutdoor = 0.0;                // degC
+    double Troom = 0.0;                   // degC, room unit (hcmode 3)
+    double flameok = 0.0, fanrpm = 0.0, pwater = 0.0, stb = 0.0, flowfb = 0.0, rst = 0.0;
+};
+
+struct AppOutputs {
+    Outputs seq;          // Qout, fan, gas, ignitor, fault, stateid, pump
+    ModeOutputs mode;     // Qreq, vcmd, pumpreq, mode, dhwmode
+    double Qch = 0.0;     // diagnostics
+    double Qdhw = 0.0;
+    double Tset = 0.0;
+    double chdem = 0.0;
+};
+
+class App {
+public:
+    explicit App(const AppParams& p = AppParams());
+    AppOutputs step(const AppInputs& in);
+private:
+    SetpointGenerator setpoint_;
+    ChController ch_;
+    DhwController dhw_;
+    ChDemand demand_;
+    ModeManager mode_;
+    BurnerSequence seq_;
+};
+
+}  // namespace boiler

@@ -17,7 +17,7 @@
 
   <!-- application layer -->
   <rect x="20" y="128" width="900" height="178" rx="10" fill="#eaf0fa" stroke="#4a6fa5" stroke-width="1.5"/>
-  <text x="34" y="150" font-weight="bold" fill="#2c4a75">Application layer: what the boiler does</text>
+  <text x="34" y="150" font-weight="bold" fill="#2c4a75">Application layer: what the boiler does (C++: boiler::App)</text>
   <g stroke="#4a6fa5" fill="#ffffff" stroke-width="1.2">
     <rect x="34"  y="164" width="200" height="56" rx="8"/>
     <rect x="34"  y="232" width="200" height="56" rx="8"/>
@@ -54,7 +54,7 @@
   <g text-anchor="middle" fill="#222">
     <text x="467" y="386" font-weight="bold" font-size="14">BurnerSequence (Stateflow) = boiler::BurnerSequence (C++17)</text>
     <text x="467" y="406" font-size="12.5">Idle · PrePurge · Ignition · Run · PostPurge · Wait · Lockout, 11 fault codes, 1 s debounce, reset limit, pump overrun 60 ... 120 s</text>
-    <text x="467" y="424" font-size="12" fill="#555">REQ-BS-001 ... 030 · C++ back-to-back against Simulink: 24 scenarios, 65 424 samples, identical outputs</text>
+    <text x="467" y="424" font-size="12" fill="#555">REQ-BS-001 ... 030 · C++ back-to-back: 24 scenarios (chart) + 14 scenarios (whole control software), identical outputs</text>
   </g>
 
   <!-- HAL -->

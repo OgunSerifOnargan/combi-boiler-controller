@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(boiler src/burner_sequence.cpp)
+add_library(boiler src/burner_sequence.cpp src/mode_manager.cpp src/app.cpp)
 target_include_directories(boiler PUBLIC include)
 target_compile_options(boiler PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
@@ -18,7 +18,7 @@ set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 enable_testing()
-add_executable(boiler_tests tests/test_burner_sequence.cpp tests/test_back_to_back.cpp tests/test_hal.cpp)
+add_executable(boiler_tests tests/test_burner_sequence.cpp tests/test_back_to_back.cpp tests/test_app_back_to_back.cpp tests/test_hal.cpp)
 target_link_libraries(boiler_tests PRIVATE boiler GTest::gtest_main)
 target_include_directories(boiler_tests PRIVATE sim)   # fake hardware (SimHal), tests only
 target_compile_options(boiler_tests PRIVATE -Wall -Wextra -Wpedantic)

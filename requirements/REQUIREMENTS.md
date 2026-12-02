@@ -83,7 +83,7 @@ Chart `ModeManager` in `isitici.slx` (application layer above the burner sequenc
 | REQ-MM-005 | Heating curve mode (`hcmode` 2): no heating demand at an outdoor temperature >= 20 °C (Standby, no gas), demand at <= 18 °C (CH). | test_mode.m |
 | REQ-MM-006 | Room temperature mode (`hcmode` 3): the room thermostat contact opens at `Troomset` + 1.0 K and closes at `Troomset` + 0.5 K; with the room at 23 °C the boiler is in Standby and switches to CH when the room has cooled to 21.5 °C. | test_mode.m |
 | REQ-MM-007 | Frost protection works with CH and DHW off: in Standby a flow reading <= 5 °C starts the Frost mode (pump on, burner at Qmin), which ends at >= 15 °C. | test_mode.m |
-| REQ-MM-008 | Anti-seizing: after `tas` without pump operation in Standby the pump runs for `tasrun` (20 s) and the valve moves to DHW and back (tested time-scaled with `tas` = 300 s: start within 0.5 s, duration +/- 0.2 s). In DHW mode the burner sequence skips the anti-cycling wait and the minimum burn time. | test_mode.m, `cpp/tests/test_burner_sequence.cpp` (DHW mode in the burner sequence) |
+| REQ-MM-008 | Anti-seizing: after `tas` without pump operation in Standby the pump runs for `tasrun` (20 s) and the valve moves to DHW and back (tested time-scaled with `tas` = 300 s: start within 0.15 s, duration +/- 0.2 s). In DHW mode the burner sequence skips the anti-cycling wait and the minimum burn time. | test_mode.m, `cpp/tests/test_burner_sequence.cpp` (DHW mode in the burner sequence) |
 
 ## Burner interface (BR)
 
