@@ -741,3 +741,18 @@ TEST(BurnerSequence, DhwModeSkipsAntiCyclingAndMinimumBurn) {
         }
     }
 }
+
+// REQ-BS-031: in DHW mode (and preheat) a return warmer than the flow is no plausibility fault: a hot plate
+// heat exchanger heats the cold primary water; in CH mode the same readings still lock out with fault 9
+TEST(BurnerSequence, PlausibilityOnlyInChMode) {
+    for (double dhw : {1.0, 0.0}) {
+        Params p; BurnerSequence seq(p);
+        std::vector<Outputs> log;
+        run(seq, p, 60, [dhw](double t) {
+            Inputs in = heat(5000, 15); in.dhwmode = dhw;
+            if (t >= 20.0) in.Tret = 25.0;               // return 10 K above the flow from 20 s
+            return in; }, &log);
+        if (dhw > 0) { EXPECT_EQ(log.back().stateid, 3); EXPECT_EQ(log.back().fault, FaultNone); }
+        else         { EXPECT_EQ(log.back().stateid, 6); EXPECT_EQ(log.back().fault, FaultPlausibility); }
+    }
+}

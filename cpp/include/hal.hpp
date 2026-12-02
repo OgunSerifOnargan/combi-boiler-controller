@@ -42,6 +42,7 @@ struct PanelSettings {
     bool  dhwEnable   = false;   // hot water on
     float chSetpoint  = 60.0f;   // degC, flow setpoint (hcmode 1)
     float dhwSetpoint = 45.0f;   // degC, hot water setpoint
+    uint8_t dhwComfort = 1;      // eco button: 0 comfort, 1 eco, 2 eco + demand signal
 };
 
 class Hal {

@@ -159,6 +159,7 @@ ttapoff   = 1e9;     % s, time the tap closes again (1e9 = never)
 ftapset   = 10;      % L/min, tap flow while the tap is open
 tflowstep = 1e9;     % s, time the tap flow changes by dflow (Step block tap_step in Tap), 1e9 = never
 dflow     = 0;       % L/min, change of the tap flow at tflowstep
+tapprofile = [0 0; 1e9 0];   % [s, L/min] tap flow table (From Workspace tap_profile in Tap, held, no interpolation); default: no draw
 
 %% ===== user panel and heating demand (isitici.slx: User Panel, CHDemand) =====
 % user panel switches (Step blocks): value before and after a switching time, 1e9 = never switched
@@ -198,3 +199,23 @@ Ppump     = 45;      % W, electrical power of the pump at full speed, assumption
 Ttrvset   = 100;     % degC, TRV setting; 100 = no TRV (always fully open, default)
 xptrv     = 2;       % K, proportional band of the TRV (typical value, assumption)
 trvmin    = 0;       % -, minimum opening (0 = can close completely)
+
+%% ===== standby heat losses and hot water comfort (case study comfort / eco) =====
+% heat loss of the primary heat exchanger and of the plate heat exchanger to the room where the boiler hangs
+% (about 60 W at 60 degC in total; order of magnitude of the standby loss of a wall-hung combi, assumption)
+Tboiler   = 20;      % degC, temperature around the boiler
+UAhx      = 1.0;     % W/K, primary heat exchanger and casing to the surroundings
+UAphe     = 0.5;     % W/K, plate heat exchanger to the surroundings
+% hot water comfort mode (ModeManager state Preheat); Bosch: comfort keeps the appliance at the set temperature,
+% eco heats only when a tap is opened, eco with a demand signal heats after a short tap opening and closing
+dhwcomfort = 1;      % -, 0 = comfort (keep the plate heat exchanger warm), 1 = eco (default here), 2 = eco + demand signal (user panel step dhwcomfort_step)
+dhwcomfortend = dhwcomfort;  % -, setting after tdhwcomfort
+tdhwcomfort = 1e9;   % s, time the comfort/eco setting changes
+Tkeepon   = 40;      % degC, comfort: preheat starts at or below this hot water temperature (assumption)
+Tkeepoff  = 45;      % degC, preheat ends at or above this hot water temperature (= Tdhwset, assumption)
+tpulse    = 5;       % s, eco + demand: a tap opening shorter than this is a demand signal (assumption)
+% pipe from the boiler to the tap (Pipe subsystem in Plant Model): Npipe lumped segments with water transport and heat loss
+Vpipe     = 2.0;     % L, water volume of the pipe (2 L: distant bathroom, about 15 m of 15 mm copper; assumption)
+Npipe     = 5;       % -, number of segments
+cpipe     = 1.25;    % -, heat capacity of pipe + water relative to the water alone (copper wall, assumption)
+UApipe    = 3.0;     % W/K, heat loss of the whole pipe (insulated, about 0.2 W/(m K) x 15 m; assumption)

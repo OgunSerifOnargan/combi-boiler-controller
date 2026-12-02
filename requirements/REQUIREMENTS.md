@@ -19,7 +19,7 @@ Settling is judged with a band (the flow temperature stays inside +/-1 K of the 
 | REQ-CH-005 | After a setpoint step from 50 °C to 65 °C the flow temperature stays inside +/-1 K of 65 °C from at most 200 s after the step on, overshoot less than 0.5 K, heater power at most 24 kW. | test_ch_step.m |
 | REQ-CH-006 | At low load (required power below Qmin: flow temperature setpoint 35 °C in a room of 20 °C, about 1.1 kW needed) the temperature stays within +/-3.5 K of the setpoint after 600 s. The request is switched off at setpoint + 3 K and on again at setpoint - 3 K. | test_ch_low.m |
 | REQ-CH-007 | Burner power is either 0 W or at least Qmin. | test_ch_low.m |
-| REQ-CH-008 | At low load the burner starts at most 25 times per hour. | test_ch_low.m |
+| REQ-CH-008 | At low load the burner starts at most 6 times per hour (tightened from 25 on 2026-12-02: 25 starts per hour would wear the ignition and the gas valve; the anti-cycling time keeps it near 5). | test_ch_low.m |
 
 ## Setpoint modes and heating curve (HC)
 
@@ -40,7 +40,7 @@ Mode 3 (`hcmode = 3`): cascade of the heating curve (feed-forward) and a room PI
 |---|---|---|
 | REQ-RM-001 | With the nominal house (UAh = 190 W/K) the room temperature stays within 0.3 K of the room setpoint over the 24 h scenario. | test_room.m |
 | REQ-RM-002 | With a house that loses 30 % more heat (UAh x 1.3) the room temperature stays within 0.8 K of the room setpoint. | test_room.m |
-| REQ-RM-003 | In the nominal 24 h scenario the burner starts at most 20 times. | test_room.m |
+| REQ-RM-003 | In the nominal 24 h scenario the burner starts at most 10 times (tightened from 20 on 2026-12-02). | test_room.m |
 
 ## Domestic hot water (DHW)
 
@@ -55,7 +55,7 @@ Re-baselined on 2026-12-02 when hot water moved from a single-node model (heat d
 | REQ-DHW-003 | Overshoot after the tap opens is at most 1.0 K. | testdhw.m |
 | REQ-DHW-004 | When the flow increases from 8 to 10 L/min the temperature dip is at most 3.0 K without feed-forward and at most 2.0 K with feed-forward. | testdhw.m |
 | REQ-DHW-005 | The burner request in DHW mode never exceeds 24 kW. | testdhw.m |
-| REQ-DHW-006 | At low load (required power below Qmin, e.g. mains 25 °C, setpoint 35 °C, 2.5 L/min) the outlet temperature stays within +/-3.5 K of the setpoint from 60 s after the tap opened. The burner is switched off at setpoint + 3 K and on again at setpoint - 3 K. | testdhw.m |
+| REQ-DHW-006 | At low load (required power below Qmin, e.g. mains 25 °C, setpoint 35 °C, 2.5 L/min) the outlet temperature stays within +/-4.0 K of the setpoint from 60 s after the tap opened (3 K hysteresis plus about 0.5 K undershoot while the burner starts; was 3.5 K before the start sequence and the standby losses were in the hot water path). The burner is switched off at setpoint + 3 K and on again at setpoint - 3 K. | testdhw.m |
 | REQ-DHW-007 | Burner power is either 0 W or at least Qmin. | testdhw.m |
 
 ## 3-way diverter valve and plate heat exchanger (VL)
@@ -83,6 +83,10 @@ Chart `ModeManager` in `isitici.slx` (application layer above the burner sequenc
 | REQ-MM-005 | Heating curve mode (`hcmode` 2): no heating demand at an outdoor temperature >= 20 °C (Standby, no gas), demand at <= 18 °C (CH). | test_mode.m |
 | REQ-MM-006 | Room temperature mode (`hcmode` 3): the room thermostat contact opens at `Troomset` + 1.0 K and closes at `Troomset` + 0.5 K; with the room at 23 °C the boiler is in Standby and switches to CH when the room has cooled to 21.5 °C. | test_mode.m |
 | REQ-MM-007 | Frost protection works with CH and DHW off: in Standby a flow reading <= 5 °C starts the Frost mode (pump on, burner at Qmin), which ends at >= 15 °C. | test_mode.m |
+| REQ-MM-009 | Comfort (eco button off): with hot water enabled and no tap, the plate heat exchanger is preheated (valve DHW, pump on, burner at Qmin) whenever Tdhw <= `Tkeepon` (40 °C) until Tdhw >= `Tkeepoff` (45 °C); Tdhw then stays at or above `Tkeepon` - 0.5 K. | test_mode.m, back-to-back `comfort` |
+| REQ-MM-010 | Eco with demand signal: a tap opening shorter than `tpulse` (5 s) starts one preheat up to `Tkeepoff`. | test_mode.m, back-to-back `ecodemand` |
+| REQ-MM-011 | Eco (default): no preheat, also not after a short tap opening. | test_mode.m |
+| REQ-MM-012 | The 3-way valve rests at DHW in Standby (heat left in the boiler is not pumped into the radiators when no heating is wanted); it goes to CH in CH mode and frost protection, and anti-seizing moves it to CH and back. | test_mode.m (REQ-MM-008), back-to-back |
 | REQ-MM-008 | Anti-seizing: after `tas` without pump operation in Standby the pump runs for `tasrun` (20 s) and the valve moves to DHW and back (tested time-scaled with `tas` = 300 s: start within 0.15 s, duration +/- 0.2 s). In DHW mode the burner sequence skips the anti-cycling wait and the minimum burn time. | test_mode.m, `cpp/tests/test_burner_sequence.cpp` (DHW mode in the burner sequence) |
 
 ## Modulating pump (PM)
@@ -165,7 +169,8 @@ The flow temperature that the chart reads is the true sensor value plus an offse
 | REQ-BS-026 | While the pump runs with the burner off (Idle, PostPurge, Wait: overrun) no flow for the debounce time (1 s) is counted as one no-flow event, once per no-flow period. It never leads to a lockout. Fewer than `nflowwarn` (3) events give no warning; a shorter dip is not counted (C++ unit tests). | testseq.m (two 2 s no-flow periods at 560 and 570 s in the overrun: no warning), `cpp/tests/test_burner_sequence.cpp` |
 | REQ-BS-027 | From the `nflowwarn`-th event since power-up on, the fault output shows the warning 11 (within 2 s of the event's no-flow start) while the burner keeps working. The water pressure fault 7 has priority, a lockout shows its own code, and a reset does not clear the event count (C++ unit tests). | testseq.m (three 2 s no-flow periods at 560, 570, 580 s: warning 11 after 1.10 s), `cpp/tests/test_burner_sequence.cpp`, back-to-back `pumpoverrun` |
 | REQ-BS-028 | With a pump request (`pumpreq` = 1: CH mode with `pumpctl` = 0, default) the pump runs in every state of `Operation` (Idle, PrePurge, Ignition, Run, PostPurge, Wait) from the second sample on, also without a heat request and after the overrun time, so the flow sensor sees circulating water. | testseq.m, `cpp/tests/test_burner_sequence.cpp`, back-to-back (all scenarios except the overrun scenarios run with `pumpctl` = 0) |
-| REQ-BS-029 | While `Tflow - Tret` stays at or above `dTpo` the overrun ends after the maximum time `tpumpoverrun` (120 s, default of service function 3-d6 in the Bosch Condens 8300i W installation manual), accepted 0.25 s, without a fault. | testseq.m (Tflow reading +10 K from 555 s: pump off after 120.0 s), `cpp/tests/test_burner_sequence.cpp`, back-to-back `overrunmax` |
+| REQ-BS-029 | While `Tflow - Tret` stays at or above `dTpo` the overrun ends after the maximum time `tpumpoverrun` (120 s, default of service function 3-d6 in the Bosch Condens 8300i W installation manual), accepted 0.25 s, without a fault. | testseq.m (Tflow reading +10 K from 560 s: pump off after 120.0 s), `cpp/tests/test_burner_sequence.cpp`, back-to-back `overrunmax` |
+| REQ-BS-031 | The plausibility check (fault 9) runs only in CH mode: in DHW mode and during a preheat a return warmer than the flow is no fault (a hot plate heat exchanger heats the cold primary water). | `cpp/tests/test_burner_sequence.cpp` (PlausibilityOnlyInChMode), case study 1 (no lockout in 6 simulated days) |
 | REQ-BS-030 | After a lockout with fault 1 (over-temperature), 2 (sensor range), 8 (STB) or 9 (plausibility) the overrun always runs the full `tpumpoverrun` (120 s), also when `Tflow - Tret` is small: the temperature reading is not trusted or the heat must be carried away. | testseq.m (STB at 100 s: pump off after 120.0 s), `cpp/tests/test_burner_sequence.cpp` (faults 1, 4, 8), back-to-back `stboverrun` |
 
 ## Not covered yet

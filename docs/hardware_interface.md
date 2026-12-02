@@ -63,6 +63,7 @@ board protocol (the panel settings are an interface method without a bus driver 
 | `ignitor` | Spark/hot-surface ignitor output | Safe default off |
 | `Qout` | Modulation of the gas valve or fan speed | Mapping of power to actuator (characteristic curve of the burner) |
 | `rst` | Reset button or bus command | Debounce of the button, one level per call |
+| `dhwcomfort` | Eco button of the user panel (display board) | Panel driver decodes it into `PanelSettings::dhwComfort` (0 comfort, 1 eco, 2 eco + demand) |
 | `v` (`vcmd`, from the mode manager) | Motorised 3-way diverter valve (synchronous motor or stepper, end positions; assumption), travel about 6 s | Output to the motor driver, safe default position after a processor reset (product decision), no position feedback assumed: the position is estimated from the travel time |
 | `ftap` | Hot water flow sensor (Hall turbine, pulse frequency proportional to the flow) or a flow switch (reed contact), assumption | Pulse counting and conversion to L/min (like a fan tach), filtering; a broken wire reads as "no flow" (no hot water, safe) |
 | `Tdhw` | NTC at the hot water outlet of the plate heat exchanger, ADC | Same conversion and range check as `Tflow` |

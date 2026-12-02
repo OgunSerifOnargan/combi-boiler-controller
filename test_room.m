@@ -12,7 +12,7 @@ tstop    = num2str(24*3600);
 T_SKIP     = 2*3600;      % s, ignore the start-up transient
 ERR_NOM    = 0.3;         % K
 ERR_LEAKY  = 0.8;         % K
-STARTS_MAX = 20;          % burner starts in 24 h
+STARTS_MAX = 10;          % burner starts in 24 h (was 20)
 runinfo    = 1;           % 1 = also run the curve-only comparison (slower)
 
 fprintf('--- test_room (24 h) ---\n');
@@ -27,7 +27,7 @@ starts = sum(diff(double(q.Data(:) > 0)) == 1);
 fprintf('  nominal: max room error %.3f K, room %.2f ... %.2f, burner starts %d\n', ...
     err1, min(tr.Data(tr.Time >= T_SKIP)), max(tr.Data(tr.Time >= T_SKIP)), starts);
 report('REQ-RM-001', err1 <= ERR_NOM, 'room within 0.3 K of setpoint over the day (nominal house)');
-report('REQ-RM-003', starts <= STARTS_MAX, 'burner starts in 24 h <= 20');
+report('REQ-RM-003', starts <= STARTS_MAX, sprintf('burner starts in 24 h = %d (max %d)', starts, STARTS_MAX));
 
 % leaky house (UAh +30 %)
 UAh = 190*1.3;

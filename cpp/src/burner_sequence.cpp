@@ -125,7 +125,8 @@ Outputs BurnerSequence::step(const Inputs& in) {
     else if (nFoev_ >= p_.nflowwarn) out_.fault = FaultFlowWarning;
     else out_.fault = FaultNone;
     // plausibility: while the burner runs the flow temperature cannot be far below the return temperature
-    if (s == State::Run && in.Tflow < in.Tret - p_.dTpl) nPl_ += 1; else nPl_ = 0;
+    // plausibility only in CH mode: in DHW mode the return comes from the plate heat exchanger and may be warmer
+    if (s == State::Run && in.dhwmode <= 0 && in.Tflow < in.Tret - p_.dTpl) nPl_ += 1; else nPl_ = 0;
     // circulation: the pump was commanded on (previous sample, like the one-sample delayed flow feedback)
     // while the burner purges, ignites or runs, but no flow is seen
     if ((s == State::PrePurge || s == State::Ignition || s == State::Run) && out_.pump > 0 && in.flowfb < 0.5) nFl_ += 1; else nFl_ = 0;

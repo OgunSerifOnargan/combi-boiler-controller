@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -16,6 +17,9 @@ using namespace boiler;
 
 namespace {
 
+// std::stod throws for subnormal numbers (e.g. 1e-320 from a decaying first-order lag); strtod returns them
+double num(const std::string& s) { return std::strtod(s.c_str(), nullptr); }
+
 std::vector<std::string> split(const std::string& line) {
     std::vector<std::string> v; std::stringstream ss(line); std::string s;
     while (std::getline(ss, s, ',')) v.push_back(s);
@@ -24,7 +28,7 @@ std::vector<std::string> split(const std::string& line) {
 
 std::map<std::string, double> readParams(const std::string& file) {
     std::map<std::string, double> m; std::ifstream f(file); std::string line;
-    while (std::getline(f, line)) { auto v = split(line); if (v.size() == 2) m[v[0]] = std::stod(v[1]); }
+    while (std::getline(f, line)) { auto v = split(line); if (v.size() == 2) m[v[0]] = num(v[1]); }
     return m;
 }
 
@@ -44,6 +48,7 @@ AppParams toParams(const std::map<std::string, double>& m) {
     ModeParams& mp = a.mode;
     mp.Ts = c.Ts; mp.flowon = c.flowon; mp.flowoff = c.flowoff; mp.pumpctl = static_cast<int>(m.at("pumpctl"));
     mp.Qmin = c.Qmin; mp.Tfron = m.at("Tfron"); mp.Tfroff = m.at("Tfroff"); mp.tas = m.at("tas"); mp.tasrun = m.at("tasrun");
+    if (m.count("Tkeepon")) { mp.Tkeepon = m.at("Tkeepon"); mp.Tkeepoff = m.at("Tkeepoff"); mp.tpulse = m.at("tpulse"); }
 
     Params& p = a.seq;
     p.Ts = c.Ts; p.tprepurge = m.at("tprepurge"); p.tflame = m.at("tflame"); p.tignsafety = m.at("tignsafety");
@@ -73,12 +78,13 @@ void compare(const std::string& name) {
     double maxdQ = 0.0;
     while (std::getline(f, line)) {
         const auto v = split(line);
-        auto get = [&](const char* n) { return std::stod(v[col.at(n)]); };
+        auto get = [&](const char* n) { return num(v[col.at(n)]); };
         AppInputs in;
         in.chen = get("chen"); in.dhwen = get("dhwen"); in.tsetch = get("tsetch"); in.Tdhwset = get("Tdhwset");
         in.Tflow = get("Tflow"); in.Tsens = get("Tsens"); in.Tret = get("Tret"); in.Tdhw = get("Tdhw"); in.ftap = get("ftap");
         in.Toutdoor = get("Toutdoor"); in.Troom = get("Troom"); in.flameok = get("flameok"); in.fanrpm = get("fanrpm");
         in.pwater = get("pwater"); in.stb = get("stb"); in.flowfb = get("flowfb"); in.rst = get("rst");
+        if (col.count("dhwcomfort")) in.dhwcomfort = get("dhwcomfort");
         const AppOutputs o = app.step(in);
         maxdQ = std::max(maxdQ, std::fabs(o.mode.Qreq - get("Qreq")));
         const bool spdOk = col.count("pumpspd") == 0 || near(o.pumpspd, get("pumpspd"), 1e-9);
@@ -115,3 +121,5 @@ TEST(AppBackToBack, FrostProtection) { compare("frost"); }
 TEST(AppBackToBack, AntiSeizing)   { compare("antiseize"); }
 TEST(AppBackToBack, FlameLoss)     { compare("flameloss"); }
 TEST(AppBackToBack, ModulatingPump) { compare("pumpmod"); }
+TEST(AppBackToBack, ComfortPreheat) { compare("comfort"); }
+TEST(AppBackToBack, EcoDemandSignal) { compare("ecodemand"); }

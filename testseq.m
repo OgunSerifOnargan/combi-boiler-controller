@@ -325,10 +325,10 @@ report('REQ-BS-028', ok, sprintf('pumpctl = 0: pump on in %d of %d samples after
     nnz(p(2:end) == 1), n - 1, nnz(off & late)));
 
 %% scenario 28: the overrun runs the maximum time while Tflow - Tret stays high (REQ-BS-029)
-% Setpoint 35 degC, CH off, burn ends at about 553 s. From 555 s the Tflow reading of the chart is 10 K too high
+% Setpoint 35 degC, CH off, burn ends at about 558 s (with the standby losses). From 560 s the Tflow reading of the chart is 10 K too high
 % (fault injection tfault, dfault = +10 K): Tflow - Tret stays above dTpo, so the overrun runs to tpumpoverrun.
 init_params; tset = 35; tsetinit = 35; tsetfinal = 35; pumpctl = 1;
-tfault = 555; dfault = 10;
+tfault = 560; dfault = 10;
 out = sim('isitici','StopTime','720');
 t0 = first_time(out.Stlog, 4);
 [t_off, p_before] = overrun_end(out.Pumplog, t0, tpumpoverrun);

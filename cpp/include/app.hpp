@@ -27,6 +27,7 @@ struct AppInputs {
     double chen = 0.0, dhwen = 0.0;       // > 0: heating / hot water enabled
     double tsetch = 60.0;                 // degC, heating setpoint (hcmode 1)
     double Tdhwset = 45.0;                // degC, hot water setpoint
+    double dhwcomfort = 1.0;              // eco button: 0 comfort, 1 eco, 2 eco + demand signal
     // sensors (engineering units from the signal layer)
     double Tflow = 0.0;                   // degC, flow temperature for the safety layer (safety NTC)
     double Tsens = 0.0;                   // degC, flow temperature for control (control NTC)

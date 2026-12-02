@@ -85,11 +85,39 @@ tm = o.modelog.Time; m = round(squeeze(o.modelog.Data));
 iA = find(m == 4, 1); iE = find(tm > tm(iA) & m ~= 4, 1);
 tp = o.Pumplog.Time; p = squeeze(o.Pumplog.Data);
 pumpOn = all(p(tp > tm(iA) + 0.2 & tp < tm(iE) - 0.2) == 1);
-vmax = max(squeeze(o.vlog.Data)); vend = g(o.vlog, 700);
-ok = ~isempty(iA) && abs(tm(iA) - tas) <= 0.15 && abs(tm(iE) - tm(iA) - tasrun) <= 0.2 && pumpOn && vmax == 1 && vend == 0 ...
+vv = squeeze(o.vlog.Data); vmin = min(vv(o.vlog.Time > 10)); vend = g(o.vlog, 700);   % valve rests at DHW (1)
+ok = ~isempty(iA) && abs(tm(iA) - tas) <= 0.15 && abs(tm(iE) - tm(iA) - tasrun) <= 0.2 && pumpOn && vmin == 0 && vend == 1 ...
      && sum(diff(double(m == 4)) == 1) == 2;
-report('REQ-MM-008', ok, sprintf('Standby, tas = %d s: AntiSeize at %.1f s for %.1f s, pump on: %d, valve max %.2f, back to %.2f; %d runs in 700 s', ...
-    tas, tm(iA), tm(iE) - tm(iA), pumpOn, vmax, vend, sum(diff(double(m == 4)) == 1)));
+report('REQ-MM-008', ok, sprintf('Standby, tas = %d s: AntiSeize at %.1f s for %.1f s, pump on: %d, valve from the rest position (DHW) to %.2f and back to %.2f; %d runs in 700 s', ...
+    tas, tm(iA), tm(iE) - tm(iA), pumpOn, vmin, vend, sum(diff(double(m == 4)) == 1)));
+
+% ===== REQ-MM-009: comfort (eco button off): the plate heat exchanger is kept warm without a tap =====
+init_params; chen = 0; chenend = 0; dhwcomfort = 0; dhwcomfortend = 0;
+o = sim('isitici', 'StopTime', '10800');
+tm = o.modelog.Time; m = round(squeeze(o.modelog.Data));
+tD = o.Tdhwlog.Time; D = squeeze(o.Tdhwlog.Data);
+i5 = find(m == 5, 1); e5 = find(tm > tm(i5) & m ~= 5, 1);
+starts5 = sum(diff(double(m == 5)) == 1);
+Dmin = min(D(tD > tm(e5)));
+report('REQ-MM-009', ~isempty(i5) && tm(i5) <= 0.2 && interp1(tD, D, tm(e5)) >= Tkeepoff - 0.2 && Dmin >= Tkeepon - 0.5 && starts5 >= 2, ...
+    sprintf('comfort, no tap: Preheat at %.1f s until %.0f s (Tdhw %.1f degC), Tdhw stays >= %.1f degC, %d preheats in 3 h', ...
+    tm(i5), tm(e5), interp1(tD, D, tm(e5)), Dmin, starts5));
+
+% ===== REQ-MM-010: eco with demand signal: a short tap opening starts one preheat =====
+init_params; chen = 0; chenend = 0; dhwcomfort = 2; dhwcomfortend = 2; ttapon = 300; ttapoff = 302;
+o = sim('isitici', 'StopTime', '900');
+tm = o.modelog.Time; m = round(squeeze(o.modelog.Data));
+tD = o.Tdhwlog.Time; D = squeeze(o.Tdhwlog.Data);
+i5 = find(m == 5, 1); e5 = find(tm > tm(i5) & m ~= 5, 1);
+report('REQ-MM-010', ~isempty(i5) && tm(i5) > 300 && tm(i5) < 303 && interp1(tD, D, tm(e5)) >= Tkeepoff - 0.2 && sum(diff(double(m == 5)) == 1) == 1, ...
+    sprintf('eco + demand, tap open 300 ... 302 s: Preheat at %.1f s, ends at %.0f s with Tdhw %.1f degC, one preheat', ...
+    tm(i5), tm(e5), interp1(tD, D, tm(e5))));
+
+% ===== REQ-MM-011: eco (default): no preheat =====
+init_params; chen = 0; chenend = 0; ttapon = 300; ttapoff = 302;
+o = sim('isitici', 'StopTime', '900');
+m = round(squeeze(o.modelog.Data));
+report('REQ-MM-011', ~any(m == 5), sprintf('eco: no Preheat in 900 s, also not after a short tap opening (modes seen: %s)', mat2str(unique(m)')));
 fprintf('\n');
 
 function report(id, ok, text)

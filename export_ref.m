@@ -78,7 +78,7 @@ sc = {
   'pumpfailrun','tset=60; tsetinit=60; tsetfinal=60; tpumpfail=100;',                             130
   'pumpdead',   'tset=60; tsetinit=60; tsetfinal=60; tpumpfail=0;',                                40
   'pumpoverrun','tset=35; tsetinit=35; tsetfinal=35; pumpctl=1; pumpglitch=[0 1;560 0;562 1;570 0;572 1;580 0;582 1];', 800
-  'overrunmax', 'tset=35; tsetinit=35; tsetfinal=35; pumpctl=1; tfault=555; dfault=10;',          720
+  'overrunmax', 'tset=35; tsetinit=35; tsetfinal=35; pumpctl=1; tfault=560; dfault=10;',          720
   'flameoverrun','tset=60; tsetinit=60; tsetfinal=60; pumpctl=1; tflamefail=300;',               420
   'stboverrun', 'tset=60; tsetinit=60; tsetfinal=60; pumpctl=1; tstbopen=100;',                  300
 };

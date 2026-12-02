@@ -8,7 +8,7 @@ tsetinit  = 35;
 tsetfinal = 35;
 
 TMAX_DEV   = 3.5;     % K, allowed deviation from the setpoint after 600 s
-STARTS_MAX = 25;      % burner starts per hour
+STARTS_MAX = 6;       % burner starts per hour (anti-cycling target; was 25, far too lenient)
 T_SKIP     = 600;     % s
 
 so = sim('isitici','StopTime','3600');

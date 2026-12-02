@@ -16,6 +16,7 @@ AppOutputs App::step(const AppInputs& in) {
     ModeInputs mi;
     mi.ftap = in.ftap; mi.Qch = out.Qch; mi.Qdhw = out.Qdhw;
     mi.chen = in.chen; mi.dhwen = in.dhwen; mi.chdem = out.chdem; mi.Tflow = in.Tsens;
+    mi.Tdhw = in.Tdhw; mi.dhwcomfort = in.dhwcomfort;
     out.mode = mode_.step(mi);
 
     // safety layer

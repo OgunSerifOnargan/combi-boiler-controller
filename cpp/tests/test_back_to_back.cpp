@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -16,6 +17,9 @@ using namespace boiler;
 
 namespace {
 
+// std::stod throws for subnormal numbers (e.g. 1e-320 from a decaying first-order lag); strtod returns them
+double num(const std::string& s) { return std::strtod(s.c_str(), nullptr); }
+
 std::vector<std::string> split(const std::string& line) {
     std::vector<std::string> v; std::stringstream ss(line); std::string s;
     while (std::getline(ss, s, ',')) v.push_back(s);
@@ -24,7 +28,7 @@ std::vector<std::string> split(const std::string& line) {
 
 std::map<std::string, double> readParams(const std::string& file) {
     std::map<std::string, double> m; std::ifstream f(file); std::string line;
-    while (std::getline(f, line)) { auto v = split(line); if (v.size() == 2) m[v[0]] = std::stod(v[1]); }
+    while (std::getline(f, line)) { auto v = split(line); if (v.size() == 2) m[v[0]] = num(v[1]); }
     return m;
 }
 
@@ -54,7 +58,7 @@ void compare(const std::string& name) {
     long row = 0, mismatches = 0;
     while (std::getline(f, line)) {
         const auto v = split(line);
-        auto get = [&](const char* n) { return std::stod(v[col.at(n)]); };
+        auto get = [&](const char* n) { return num(v[col.at(n)]); };
         Inputs in; in.Qreq = get("Qreq"); in.Tflow = get("Tflow"); in.Tret = get("Tret");
         in.flameok = get("flameok"); in.rst = get("rst"); in.fanrpm = get("fanrpm"); in.pwater = get("pwater"); in.stb = get("stb"); in.flowfb = get("flowfb"); in.pumpreq = get("pumpreq"); in.dhwmode = get("dhwmode");
         const Outputs o = seq.step(in);

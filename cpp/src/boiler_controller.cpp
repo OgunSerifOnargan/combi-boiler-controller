@@ -53,6 +53,7 @@ void BoilerController::appTask() {
     in_.dhwen = panel.dhwEnable ? 1.0 : 0.0;
     in_.tsetch = panel.chSetpoint;
     in_.Tdhwset = panel.dhwSetpoint;
+    in_.dhwcomfort = panel.dhwComfort;
 
     // temperature from the averaged value; an open or shorted sensor is taken from the latest raw sample,
     // so that the average of a broken and a good reading cannot look like a valid temperature

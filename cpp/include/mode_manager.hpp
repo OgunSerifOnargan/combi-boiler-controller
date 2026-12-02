@@ -7,7 +7,7 @@
 
 namespace boiler {
 
-enum class Mode : int { Standby = 0, Ch = 1, Dhw = 2, Frost = 3, AntiSeize = 4 };
+enum class Mode : int { Standby = 0, Ch = 1, Dhw = 2, Frost = 3, AntiSeize = 4, Preheat = 5 };
 
 struct ModeParams {
     double Ts      = 0.1;      // s
@@ -19,6 +19,9 @@ struct ModeParams {
     double Tfroff  = 15.0;     // degC, frost protection off
     double tas     = 86400.0;  // s, anti-seizing after this time without pump operation
     double tasrun  = 20.0;     // s, anti-seizing run time
+    double Tkeepon  = 40.0;    // degC, comfort: preheat at or below this hot water temperature
+    double Tkeepoff = 45.0;    // degC, preheat ends at or above this hot water temperature
+    double tpulse   = 5.0;     // s, eco + demand: a tap opening shorter than this starts a preheat
 };
 
 struct ModeInputs {
@@ -29,6 +32,8 @@ struct ModeInputs {
     double dhwen = 0.0;   // > 0: hot water enabled (user panel)
     double chdem = 0.0;   // > 0: heating demand (hcmode)
     double Tflow = 0.0;   // degC, flow temperature reading (control sensor)
+    double Tdhw  = 0.0;   // degC, hot water outlet temperature
+    double dhwcomfort = 1.0;   // user panel eco button: 0 comfort, 1 eco, 2 eco + demand signal
 };
 
 struct ModeOutputs {
@@ -50,6 +55,8 @@ private:
     void enterDhw(const ModeInputs& in);
     void enterFrost();
     void enterAntiSeize();
+    void enterPreheat();
+    bool comfortOn(const ModeInputs& in) const { return in.dhwcomfort == 0 && in.dhwen > 0 && in.Tdhw <= p_.Tkeepon; }
     bool dhwOn(const ModeInputs& in) const { return in.dhwen > 0 && in.ftap >= p_.flowon; }
     bool chOn(const ModeInputs& in) const { return in.chen > 0 && in.chdem > 0; }
     long ticksFor(double seconds) const;

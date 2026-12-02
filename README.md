@@ -39,6 +39,7 @@ Tools: MATLAB/Simulink/Stateflow R2026b, C++17, CMake, GoogleTest, GitHub Action
 | `testburner.m` | MIL test, burner gas interface, REQ-BR-001 ... 002 |
 | `test_valve.m` | MIL test, 3-way diverter valve and plate heat exchanger, REQ-VL-001 ... 005 |
 | `testseq.m` | MIL test, burner sequence and protection with fault injection, REQ-BS-001 ... 008, 010 ... 030 |
+| `case_dhw_comfort.m`, `plot_case_dhw_comfort.m` | Case study 1: hot water comfort / eco / eco + demand over one day (6 simulations of 24 h), figure in `docs/` |
 | `export_ref.m` | Logs the chart inputs and outputs of the Simulink model in 24 scenarios to `cpp/refdata/` |
 | `cpp/` | C++17 implementation of the burner sequence and the burner gas calculation, unit tests and back-to-back test (GoogleTest, CMake). `cpp/include/hal.hpp` and `cpp/sim/sim_hal.hpp`: hardware abstraction interface and fake hardware for tests |
 | `.github/workflows/ci.yml` | Continuous integration: build and test, once as release and once with AddressSanitizer and UBSan |
@@ -63,6 +64,7 @@ test_valve           % 3-way valve and plate heat exchanger
 test_mode            % mode manager
 test_pump            % modulating pump
 test_trv             % thermostatic radiator valves
+case_dhw_comfort     % case study 1 (about 30 min)
 testseq              % burner sequence and protection (fault injection)
 ```
 
@@ -180,13 +182,14 @@ The mode manager sits above the burner sequence: it decides what the boiler does
 
 | Mode | When | Valve | Pump request | Burner request `Qreq` |
 |---|---|---|---|---|
-| 0 Standby | no demand | CH | 0 | 0 |
+| 0 Standby | no demand | DHW (rest position: the heat left in the boiler stays there instead of going to the radiators) | 0 | 0 |
 | 1 CH | `chen` and `chdem` | CH | 1 (`pumpctl` = 0) or 0 (`pumpctl` = 1) | `Qch` (heating controller) |
 | 2 DHW | `dhwen` and tap flow >= 2.5 L/min, from every mode (priority); ends below 2.0 L/min | DHW | 1 | `Qdhw` (hot water controller) |
 | 3 Frost | Standby and flow reading <= 5 °C, ends at >= 15 °C | CH | 1 | `Qmin` |
-| 4 AntiSeize | Standby and no pump operation for 24 h | DHW (moves there and back) | 1 for 20 s | 0 |
+| 4 AntiSeize | Standby and no pump operation for 24 h | CH (moves there and back to the rest position) | 1 for 20 s | 0 |
+| 5 Preheat | comfort setting and Tdhw <= 40 °C (from Standby or CH), or eco + demand signal (tap opened shorter than 5 s); ends at Tdhw >= 45 °C | DHW | 1 | `Qmin` |
 
-Frost protection, anti-seizing and hot water also work with the heating switched off (`chen` = 0). Inputs: `User Panel` (Step blocks `chen`, `dhwen`, CH setpoint `tsetch`, hot water setpoint `Tdhwset`) and `CHDemand`: `chdem` is 1 in `hcmode` 1, a summer switch on the outdoor temperature in `hcmode` 2 (no demand at >= 20 °C, demand again at <= 18 °C) and a room thermostat contact in `hcmode` 3 (opens at `Troomset` + 1.0 K, closes at + 0.5 K). The chart is executed at initialization, so with the default settings it is in CH mode from the first sample and all older tests give the same results. Frost, anti-seizing and summer values are assumptions; Bosch boilers have these functions, the exact values are not in the manual.
+Frost protection, anti-seizing and hot water also work with the heating switched off (`chen` = 0). Inputs: `User Panel` (Step blocks `chen`, `dhwen`, CH setpoint `tsetch`, hot water setpoint `Tdhwset`, eco button `dhwcomfort`: 0 comfort, 1 eco (default here; the Bosch factory setting is comfort), 2 eco + demand signal) and `CHDemand`: `chdem` is 1 in `hcmode` 1, a summer switch on the outdoor temperature in `hcmode` 2 (no demand at >= 20 °C, demand again at <= 18 °C) and a room thermostat contact in `hcmode` 3 (opens at `Troomset` + 1.0 K, closes at + 0.5 K). The chart is executed at initialization, so with the default settings it is in CH mode from the first sample and all older tests give the same results. Frost, anti-seizing and summer values are assumptions; Bosch boilers have these functions, the exact values are not in the manual.
 
 ### Thermostatic radiator valves (`TRV`, `RadiatorFlow` in `HeatingCircuit`)
 
@@ -227,6 +230,37 @@ Scope and limits of the C++ part:
 - The code is tested on a PC (Linux and macOS) and cross-compiled for the STM32G474 in CI; it has not run on a real board. The inputs and outputs of `step()` are plain numbers. `cpp/include/hal.hpp` defines the hardware abstraction interface (ADC, pins, PWM, tach, time) and `cpp/sim/sim_hal.hpp` a fake implementation for tests; the application is not connected to it yet and there is no driver layer for a real microcontroller. See `docs/hardware_interface.md`.
 - The reference data comes from this model; it proves that the C++ code behaves like the chart, not that the chart is right. That is the job of the requirement tests above.
 
+## Case studies
+
+Simulation studies with the complete model; every number below comes from a script in the repository. Plant values are assumptions (marked in `init_params.m`).
+
+### 1. Hot water comfort versus energy (`case_dhw_comfort.m`)
+
+**Question.** Bosch combis have an eco button (Condens 5000 W installation manual 6 720 644 143, section 8.9): in *comfort* mode "the appliance is held constantly at the set temperature ... hot water is available almost instantaneously at the tap ... the appliance will switch on at intervals, even if no hot water is being drawn"; in *eco* mode "the water is not heated up until a hot water tap is turned on"; with a *demand signal*, "briefly turning a hot water tap on and then off signals demand ... The demand signal enables gas and water savings." What do the three settings cost and what do they give?
+
+**Method.** One summer day (heating off, outdoor 20 °C), eight draws (two showers of 5 min at 8 L/min, dishes, hand washing; inspired by the idea of the EU tapping cycles, not a standard cycle). The model has standby losses of the primary and the plate heat exchanger (about 12 + 25 W at 45 °C) and a pipe to the tap with 5 segments (water transport, wall heat capacity, heat loss), simulated for a tap next to the boiler (0.5 L, about 4 m of 15 mm copper) and a distant bathroom (2 L, about 15 m). In eco + demand mode the user opens the tap for 2 s one minute before each shower. KPIs: time until 40 °C at the tap, water run off until then, gas per day, burner starts.
+
+![Case study comfort / eco](docs/case_dhw_comfort.png)
+
+| | comfort | eco | eco + demand |
+|---|---|---|---|
+| gas per day (hot water only) | 5.03 kWh (+12 %) | 4.50 kWh | 4.62 kWh (+3 %) |
+| waiting per day, tap near / far | 186 / 286 s | 222 / 316 s | 195 / 290 s |
+| water run off per day, near / far | 17.6 / 27.4 L | 21.5 / 31.0 L | 17.9 / 27.5 L |
+| burner starts per day | 53 | 24 | 24 |
+
+**Findings.**
+- Comfort saves about 4 L of water and 35 s of waiting per day for 12 % more gas and twice the burner starts. *Eco + demand* gets most of that (3.6 L, 27 s) for 3 % more gas: the preheat happens only when it is needed.
+- The pipe dominates at a distant tap: with 2 L of pipe a short hand wash at 4 L/min never gets 40 °C within 30 s, whatever the setting. Comfort keeps only the boiler warm, not the pipe.
+- A design decision found on the way: the 3-way valve rests at DHW when no heating is wanted. Before, the valve went back to CH after every draw and the pump overrun pushed the hot primary water into the radiators: the same day cost 4.78 kWh in eco and 7.21 kWh in comfort (now 4.50 and 5.03 kWh).
+- Also found: a preheat with a hot plate heat exchanger and cold primary water makes the return warmer than the flow, which the plausibility check took for a sensor fault (lockout). The check now runs only in CH mode (REQ-BS-031).
+
+**Limits.** The loss values and the pipe are assumptions; they change the size of the differences, not their order. No hot water circulation (not used with combis), constant mains temperature, one draw profile.
+
+### 2. Modulating pump (`test_pump.m`, REQ-PM-005)
+
+**Question.** What does Bosch service function 3-d1 (pump output proportional to the heat output) bring at part load? **Method.** Heating curve, outdoor 10 °C, 2 h, full speed against modulating (minimum 40 %). **Result.** Return temperature 2.3 K lower (39.2 instead of 41.5 °C), burner efficiency +0.43 % (more condensation), pump electrical energy 93 % lower (assumption: power ~ speed³). The room ends about 0.2 K cooler, so gas is not compared directly.
+
 ## Firmware for a microcontroller (STM32G474)
 
 The control software runs unchanged on a Cortex-M4F. `cpp/target/stm32g474` holds the target-specific part only: a
@@ -249,7 +283,7 @@ cmake --build build-fw          # boiler_fw.elf, boiler_fw.bin
 |---|---|
 | Heating, 20 -> 60 °C | inside the +/-1 K band from 365.5 s on (limit 400 s), overshoot -0.04 K (none), steady-state error 0.050 K, power 3.7 ... 24 kW |
 | Heating, step 50 -> 65 °C | inside the +/-1 K band 147.3 s after the step (limit 200 s), overshoot 0.16 K, peak power 24 kW |
-| Heating, low load (setpoint 35 °C, about 1.1 kW needed) | temperature 31.94 ... 38.00 °C, 3.06 K from the setpoint at most, 5 burner starts in the evaluated hour |
+| Heating, low load (setpoint 35 °C, about 1.1 kW needed) | temperature 31.94 ... 38.00 °C, 3.06 K from the setpoint at most, 5 burner starts in the evaluated hour (limit 6) |
 | Heating curve | outdoor -15 / -5 / 0 / +5 °C give 74.95 / 61.95 / 55.45 / 49.05 °C (curve 75.00 / 62.00 / 55.50 / 49.00); -25 °C gives 74.95 °C, limit at 75 °C verified |
 | Room control, 24 h, outdoor 5 °C +/- 4 °C, setpoint 21 °C | room 20.84 ... 21.16 °C (max error 0.16 K), 4 burner starts in 24 h |
 | Room control, house loss +30 % | max room error 0.45 K |
@@ -296,7 +330,7 @@ cmake --build build-fw          # boiler_fw.elf, boiler_fw.bin
 | Pump with `pumpctl` = 0 (CH mode, setpoint 35 °C, 900 s) | on in every sample after the first, also in the 150 s with the burner off after the overrun would have ended |
 | Burner stop at 35 °C (CH off), gas closed at 552.9 s | flow-return difference 2.3 K at the stop, 0.8 K after 10 s: the pump stops after the minimum overrun, 60.0 s |
 | Flame lost at 300 s, lockout (fault 4, heat request stays) | the pump stops after 60.0 s (small flow-return difference) |
-| Tflow reading +10 K from 555 s in the overrun | the difference stays above 3 K: the pump stops after the maximum, 120.0 s, no fault |
+| Tflow reading +10 K from 560 s in the overrun | the difference stays above 3 K: the pump stops after the maximum, 120.0 s, no fault |
 | STB opens at 100 s, lockout (fault 8) | the pump runs the full 120.0 s although the difference is small |
 | Pump fails at 100 s while burning (no flow) | lockout after 1.10 s (0.1 s feedback delay plus 1 s debounce), fault 10, no gas |
 | Pump dead from the start | states Idle > PrePurge > Lockout, fault 10, gas never opened |
@@ -319,14 +353,14 @@ cmake --build build-fw          # boiler_fw.elf, boiler_fw.bin
 - **Reset counter without a time window:** the `nrstmax` = 3 resets are counted since power-up. A real device would also reset the counter after a period without faults.
 - **Flame signal and reset are test inputs:** there is no flame sensor model. Faults are injected by Step blocks.
 - **Simplified flame model:** the flame appears one sample (0.1 s) after the gas command and goes out one sample after the gas is closed, the flame sensor is ideal. No valve opening and closing time and no ignition delay. No valve feedback, valve proving (leak test) or gas pressure switch: these are usually found on larger burners and are not expected in a domestic combi boiler (see `docs/hardware_interface.md`), so a missing flame is the only evidence that the valve or the ignitor failed. The fan model is simple (first order, stuck fan only, no tach quantisation).
-- **Not implemented:** user shift on the heating curve, rate limiter on the power request, comfort/eco preheat of the plate heat exchanger. Frost protection uses the flow reading only (no outdoor or room frost limit) and is not active in CH or DHW mode (there the boiler heats anyway). Anti-seizing counts the idle time only in Standby. A stuck 3-way valve is not detected.
+- **Not implemented:** user shift on the heating curve, rate limiter on the power request. Frost protection uses the flow reading only (no outdoor or room frost limit) and is not active in CH or DHW mode (there the boiler heats anyway). Anti-seizing counts the idle time only in Standby. A stuck 3-way valve is not detected.
 - **Stateflow trial:** the chart was built with a trial licence; `docs/burner_sequence.svg` is the design diagram of the chart, `docs/burner_sequence_chart.png` the printed chart.
 - Robustness against +/-30 % radiator parameters is not verified yet (only +30 % `UAh` of the house is, in `test_room.m`).
 - **Plate heat exchanger:** the tap is a test input (Step blocks), the hot water temperature is taken without a sensor model. The plate heat exchanger is a single node with a constant transfer coefficient `Gphe` (no flow dependence, no scaling); the pipe to the tap and its dead volume are not modelled.
-- DHW: no flow sensor error or noise model, no transport delay, no preheat mode. The PI is tuned for 8 L/min; after a cold start the overshoot reaches about 3 K, at low load the temperature swings +/-3.5 K (minimum power above the need). The feed-forward uses the hot water setpoint input, but the mains temperature `Tin` is a fixed parameter (no inlet sensor). When the tap closes after a long draw the primary water is hot (about 68 °C) and goes to the radiators; the heating controller then waits until the flow has cooled below its setpoint.
+- DHW: no flow sensor error or noise model, no hot water circulation, constant mains temperature (no inlet sensor). The plausibility check (fault 9) is not active in DHW mode and during a preheat (the return comes from the plate heat exchanger there), so a drifting flow sensor is only detected in CH mode. The plate heat exchanger transfer `Gphe` = 900 W/K is conservative, so hot water comes somewhat slower than in a real combi. The PI is tuned for 8 L/min; after a cold start the overshoot reaches about 3 K, at low load the temperature swings +/-3.5 K (minimum power above the need). The feed-forward uses the hot water setpoint input, but the mains temperature `Tin` is a fixed parameter (no inlet sensor). When the tap closes after a long draw the primary water is hot (about 68 °C) and goes to the radiators; the heating controller then waits until the flow has cooled below its setpoint.
 - The outdoor temperature is a single sine per day; the room model has one lumped capacity and no solar or internal gains.
 - Plant and house parameters are lumped estimates and not measured on real hardware. The house is a single zone with one lumped TRV; the bypass is ideal (no pipe delay) and there is no hydraulic balancing between radiators.
 
 ## Planned
 
-static analysis (clang-tidy, MISRA-style rules); comfort/eco preheat of the plate heat exchanger (energy vs. waiting time case study); user shift on the heating curve.
+static analysis (clang-tidy, MISRA-style rules); user shift on the heating curve; comfort hold band relative to the hot water setpoint (now fixed 40 / 45 °C).
