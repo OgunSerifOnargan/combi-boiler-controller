@@ -15,7 +15,7 @@
 
 ![Architecture](docs/architecture.svg)
 
-The flow temperature setpoint comes from one of three methods, chosen by the installer: a [fixed setpoint, weather compensation (heating curve from the outdoor temperature) or room compensation (room temperature controller)](docs/design.md#setpoint-modes). Details of every block: [docs/design.md](docs/design.md).
+The flow temperature setpoint comes from one of three methods, chosen by the installer: a [fixed setpoint, weather compensation (heating curve from the outdoor temperature) or room compensation (room temperature controller)](docs/design.md#setpoint-modes). Details: [docs/design.md](docs/design.md) (overview) · [docs/subsystems](docs/subsystems/README.md) (one page per Simulink subsystem: diagram, description, ports, parameters, tests).
 
 ## In numbers
 
@@ -296,8 +296,9 @@ The reference data for the C++ back-to-back tests is regenerated with `export_re
 | `cpp/tests` | unit, fuzz, boundary, SIL and back-to-back tests (GoogleTest) |
 | `cpp/target/stm32g474` | register-level HAL, startup, linker script, firmware build |
 | `requirements/` | requirements and the generated traceability matrix |
-| `docs/` | design, verification, case studies, firmware, hardware interface, limitations, figures |
-| `tools/traceability.py`, `.github/workflows/ci.yml` | traceability check, CI (release, sanitizers, firmware, quality) |
+| `docs/` | design, verification, case studies, firmware, hardware interface, limitations, figures; `docs/subsystems/`: one page per subsystem |
+| `tools/` | `traceability.py` (requirement matrix), `subsystem_docs.py` + `dump_subsystems.m` (subsystem pages) |
+| `.github/workflows/ci.yml` | CI (release, sanitizers, firmware, quality) |
 
 ## Limitations
 

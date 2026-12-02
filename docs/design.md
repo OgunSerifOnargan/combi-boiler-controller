@@ -2,7 +2,7 @@
 
 How the Simulink model and the control software are built: signal flow, plant, controllers, the two Stateflow charts.
 
-[← back to the README](../README.md)
+[← back to the README](../README.md) · [one page per subsystem](subsystems/README.md)
 
 ## Design overview
 

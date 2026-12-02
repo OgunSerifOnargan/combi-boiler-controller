@@ -1,0 +1,174 @@
+### boiler_system/Control Software | sf= | atomic=off
+IN: fanrpm, flameok, Tflow, rst, chen, dhwen, pwater, tsetch, Tdhwset, stb, Toutdoor, Tret, Tdhw, flowfb, Tsens, ftap, Troom, dhwcomfort
+OUT: fan, gas, fault, Qdhw, stateid, pump, Qout, vcmd, Qreq, mode, pumpspd
+BLOCKS: fanrpm(Inport), flameok(Inport), Tflow(Inport), rst(Inport), chen(Inport), dhwen(Inport), pwater(Inport), tsetch(Inport), Tdhwset(Inport), stb(Inport), Toutdoor(Inport), Tret(Inport), Tdhw(Inport), flowfb(Inport), Tsens(Inport), ftap(Inport), Troom(Inport), dhwcomfort(Inport), BurnerSequence(SubSystem), CHDemand(SubSystem), Controller(ModelReference), DHWController(SubSystem), ModeManager(SubSystem), PumpSpeed(SubSystem), Setpoint Generator(SubSystem), Zero-Order Hold(ZeroOrderHold), fan_end(Terminator), gas_end(Terminator), ignitor_end(Terminator), fan(Outport), gas(Outport), fault(Outport), Qdhw(Outport), stateid(Outport), pump(Outport), Qout(Outport), vcmd(Outport), Qreq(Outport), mode(Outport), pumpspd(Outport)
+PARAMS: Tsch
+
+### boiler_system/Control Software/BurnerSequence | sf=Chart | atomic=on
+IN: 
+OUT: 
+BLOCKS: Qreq(Inport), Tflow(Inport), Tret(Inport), flameok(Inport), rst(Inport), fanrpm(Inport), pwater(Inport), stb(Inport), flowfb(Inport), pumpreq(Inport), dhwmode(Inport),  Demux (Demux),  SFunction (S-Function),  Terminator (Terminator), Qout(Outport), fan(Outport), gas(Outport), ignitor(Outport), fault(Outport), stateid(Outport), pump(Outport)
+PARAMS: Qmax, Qmin, Tlimit, Tsmax, Tsmin, Tstb, dTmax, dTpl, dTpo, ndeb, nflowwarn, nmax, npomin, npumpoverrun, nrstmax, pstartmax, pstartmin, pstopmax, pstopmin, rpmok, tflame, tignsafety, tminoff, tminon, tpostpurge, tprepurge
+
+### boiler_system/Control Software/CHDemand | sf= | atomic=off
+IN: Toutdoor, Troom
+OUT: chdem
+BLOCKS: Toutdoor(Inport), Troom(Inport), Constant(Constant), Constant1(Constant), Gain(Gain), Gain1(Gain), Multiport Switch(MultiPortSwitch), Summer(Relay), Thermostat(Relay), chdem(Outport)
+PARAMS: Troomset, Tsumoff, Tsumon, dTthoff, dTthon, hcmode
+
+### boiler_system/Control Software/DHWController | sf= | atomic=on
+IN: Tdhw, ftap, Tdhwset
+OUT: Qdhw
+BLOCKS: Tdhw(Inport), ftap(Inport), Tdhwset(Inport), Constant(Constant), G_ff(Gain), Logical Operator(Logic), PID Controller(SubSystem), Prod_ff(Product), Product(Product), Relay(Relay), Relay1(Relay), Saturation(Saturate), Sum(Sum), Sum1(Sum), Sum3(Sum), dT_ff(Sum), Qdhw(Outport)
+PARAMS: Hoff, Hon, Kidhw, Kpdhw, Ktdhw, Qmaxdhw, Qmindhw, Tin, cpw, ffon, flowoff, flowon
+
+### boiler_system/Control Software/ModeManager | sf=Chart | atomic=on
+IN: 
+OUT: 
+BLOCKS: ftap(Inport), Qch(Inport), Qdhw(Inport), chen(Inport), dhwen(Inport), chdem(Inport), Tflow(Inport), Tdhw(Inport), dhwcomfort(Inport),  Demux (Demux),  SFunction (S-Function),  Terminator (Terminator), Qreq(Outport), vcmd(Outport), pumpreq(Outport), mode(Outport), dhwmode(Outport)
+PARAMS: Qmin, Tfroff, Tfron, Tkeepoff, Tkeepon, flowoff, flowon, nas, pumpctl, tasrun, tpulse
+
+### boiler_system/Control Software/PumpSpeed | sf=MATLAB Function | atomic=on
+IN: 
+OUT: 
+BLOCKS: pump(Inport), Qout(Inport), dhwmode(Inport), Tflow(Inport), Tret(Inport),  Demux (Demux),  SFunction (S-Function),  Terminator (Terminator), pumpspd(Outport)
+PARAMS: Kipump, Kppump, Qmax, Qmin, Tsch, dTpump, pmin, pumpmod
+
+### boiler_system/Control Software/Setpoint Generator | sf= | atomic=off
+IN: Toutdoor, Troom, tsetch
+OUT: Tset
+BLOCKS: Toutdoor(Inport), Troom(Inport), tsetch(Inport), 1-D Lookup Table(Lookup_n-D), Constant2(Constant), Constant4(Constant), Multiport Switch(MultiPortSwitch), PID Controller(SubSystem), Saturation(Saturate), Saturation1(Saturate), Sum(Sum), Sum1(Sum), Sum2(Sum), Tset(Outport)
+PARAMS: Kir, Kpr, Ktr, Tflowmax, Tflowmin, Troomset, Tsr, hcmode, hcx, hcy
+
+### boiler_system/Plant Model | sf= | atomic=off
+IN: fan, gas, pump_cmd, Qout, vcmd, ftap
+OUT: fanrpm, flameok, Toutdoor, Qheat, flowfb, Qgas, Troom, Tmeas, Tdhw, Tret, Tsens, v, Tretmeas, Ttap
+BLOCKS: fan(Inport), gas(Inport), pump_cmd(Inport), Qout(Inport), vcmd(Inport), ftap(Inport), Burner(SubSystem), Fan(SubSystem), House Model(SubSystem), Outdoor(SubSystem), Pipe(SubSystem), Plant(SubSystem), Scope(Scope), Sensor(SubSystem), SensorRet(SubSystem), Valve(SubSystem), flame(SubSystem), pump(SubSystem), fanrpm(Outport), flameok(Outport), Toutdoor(Outport), Qheat(Outport), flowfb(Outport), Qgas(Outport), Troom(Outport), Tmeas(Outport), Tdhw(Outport), Tret(Outport), Tsens(Outport), v(Outport), Tretmeas(Outport), Ttap(Outport)
+PARAMS: Tsch
+
+### boiler_system/Plant Model/Burner | sf= | atomic=off
+IN: Qreq, Tret
+OUT: Qheat, Qgas
+BLOCKS: Qreq(Inport), Tret(Inport), 1-D Lookup Table(Lookup_n-D), Gain(Gain), Product(Product), Saturation(Saturate), Qheat(Outport), Qgas(Outport)
+PARAMS: Qgasmax, etanom, etax, etay
+
+### boiler_system/Plant Model/Fan | sf= | atomic=off
+IN: fan
+OUT: fanrpm
+BLOCKS: fan(Inport), Gain(Gain), Product(Product), To Workspace2(ToWorkspace), Transfer Fcn(TransferFcn), fanhealth(Step), fanrpm(Outport)
+PARAMS: rpmnom, tauf, tfanfail
+
+### boiler_system/Plant Model/House Model | sf= | atomic=off
+IN: Toutdoor, Qrad
+OUT: Troom
+BLOCKS: Toutdoor(Inport), Qrad(Inport), Gain1(Gain), Gain2(Gain), Integrator(Integrator), Sum3(Sum), Sum5(Sum), To Workspace(ToWorkspace), Troom(Outport)
+PARAMS: Croom, Tamb, UAh
+
+### boiler_system/Plant Model/Outdoor | sf= | atomic=off
+IN: 
+OUT: Toutdoor
+BLOCKS: Clock(Clock), Fcn(Fcn), Toutdoor(Outport)
+PARAMS: Toutamp, Toutdoor
+
+### boiler_system/Plant Model/Pipe | sf= | atomic=off
+IN: Tdhw, ftap
+OUT: Ttap
+BLOCKS: Tdhw(Inport), ftap(Inport), Integrator(Integrator), pipe_deriv(SubSystem), Ttap(Outport)
+PARAMS: Npipe, Tboiler
+
+### boiler_system/Plant Model/Pipe/pipe_deriv | sf=MATLAB Function | atomic=on
+IN: 
+OUT: 
+BLOCKS: T(Inport), Tin1(Inport), ftap(Inport),  Demux (Demux),  SFunction (S-Function),  Terminator (Terminator), dT(Outport), Tout(Outport)
+PARAMS: Npipe, Tboiler, UApipe, Vpipe, cpipe, cpw
+
+### boiler_system/Plant Model/Plant | sf= | atomic=off
+IN: Qreq, Troom, pump, v, ftap
+OUT: Tmeas, Qrad, Tret, Tdhw
+BLOCKS: Qreq(Inport), Troom(Inport), pump(Inport), v(Inport), ftap(Inport), HeatingCircuit(SubSystem), PlateHX(SubSystem), PrimaryHX(SubSystem), ReturnMix(SubSystem), Tmeas(Outport), Qrad(Outport), Tret(Outport), Tdhw(Outport)
+PARAMS: 
+
+### boiler_system/Plant Model/Plant/HeatingCircuit | sf= | atomic=off
+IN: Tf, pump, v, Troom
+OUT: Qch, Qrad, Tr
+BLOCKS: Tf(Inport), pump(Inport), v(Inport), Troom(Inport), Fcn(Fcn), Gain4(Gain), Integrator1(Integrator), Prod_bp(Product), RadiatorFlow(SubSystem), Saturation(Saturate), Sum2(Sum), Sum4(Sum), Sum5(Sum), TRV(SubSystem), Tret_circ(Sum), bypass(Fcn), one_minus_v(Fcn), Qch(Outport), Qrad(Outport), Tr(Outport)
+PARAMS: Crad, Krad, Tamb, nrad
+
+### boiler_system/Plant Model/Plant/HeatingCircuit/RadiatorFlow | sf= | atomic=off
+IN: pump, dT, one_minus_v, Tr, opening
+OUT: Qch, Tmean
+BLOCKS: pump(Inport), dT(Inport), one_minus_v(Inport), Tr(Inport), opening(Inport), Gain1(Gain), Gain2(Gain), Prod_mean(Product), Prod_phi(Product), Product(Product), Sum_mean(Sum), Qch(Outport), Tmean(Outport)
+PARAMS: cpw, mdot
+
+### boiler_system/Plant Model/Plant/HeatingCircuit/TRV | sf= | atomic=off
+IN: Troom
+OUT: trv
+BLOCKS: Troom(Inport), Constant(Constant), Gain(Gain), dT_trv(Sum), limit(Saturate), trv(Outport)
+PARAMS: Ttrvset, trvmin, xptrv
+
+### boiler_system/Plant Model/Plant/PlateHX | sf= | atomic=off
+IN: Tf, pump, v, ftap
+OUT: Qphe, Tpo, Tdhw
+BLOCKS: Tf(Inport), pump(Inport), v(Inport), ftap(Inport), G_phe(Gain), Gain1(Gain), Int_dhw(Integrator), Prod_phe(Product), Prod_tap(Product), Qloss(Gain), Qtap(Gain), Sum(Sum), Sum_Tpo(Sum), Sum_dhw(Sum), Tboiler(Constant), Tin(Constant), dT_phe(Sum), dT_tap(Sum), k_phe(Gain), Qphe(Outport), Tpo(Outport), Tdhw(Outport)
+PARAMS: Cdhw, Gphe, Tamb, Tboiler, Tin, UAphe, cpw, mdot
+
+### boiler_system/Plant Model/Plant/PrimaryHX | sf= | atomic=off
+IN: Qphe, Qheat, Qch
+OUT: Tf
+BLOCKS: Qphe(Inport), Qheat(Inport), Qch(Inport), Gain(Gain), Integrator(Integrator), Qloss(Gain), Sum(Sum), Tboiler(Constant), dT_loss(Sum), Tf(Outport)
+PARAMS: Chx, Tamb, Tboiler, UAhx
+
+### boiler_system/Plant Model/Plant/ReturnMix | sf= | atomic=off
+IN: v, Tr, Tpo
+OUT: Tret
+BLOCKS: v(Inport), Tr(Inport), Tpo(Inport), Prod_mix(Product), Tret_mix(Sum), dT_mix(Sum), Tret(Outport)
+PARAMS: 
+
+### boiler_system/Plant Model/Sensor | sf= | atomic=off
+IN: Tmeas
+OUT: Tsens
+BLOCKS: Tmeas(Inport), Quantizer(Quantizer), Transfer Fcn(StateSpace), Tsens(Outport)
+PARAMS: Tamb, qntc, tauntc
+
+### boiler_system/Plant Model/SensorRet | sf= | atomic=off
+IN: Tmeas
+OUT: Tsens
+BLOCKS: Tmeas(Inport), Quantizer(Quantizer), Transfer Fcn(StateSpace), Tsens(Outport)
+PARAMS: Tamb, qntc, tauntc
+
+### boiler_system/Plant Model/Valve | sf= | atomic=on
+IN: vcmd
+OUT: v
+BLOCKS: vcmd(Inport), Rate Limiter(RateLimiter), v(Outport)
+PARAMS: tvalve
+
+### boiler_system/Plant Model/flame | sf= | atomic=off
+IN: gas
+OUT: flame
+BLOCKS: gas(Inport), falseflame(Step), flameand(Logic), flamedbl(DataTypeConversion), flameenable(Step), flameor(Logic), gasdelay(UnitDelay), flame(Outport)
+PARAMS: Tsch, tfalseflame, tflamefail
+
+### boiler_system/Plant Model/pump | sf= | atomic=off
+IN: pump_cmd
+OUT: flowfrac, flowfb
+BLOCKS: pump_cmd(Inport), Product(Product), Product_fb(Product), Sign(Signum), Unit Delay(UnitDelay), pump_glitch(FromWorkspace), pump_health(Step), flowfrac(Outport), flowfb(Outport)
+PARAMS: Tsch, pumpglitch, tpumpfail
+
+### boiler_system/Tap | sf= | atomic=off
+IN: 
+OUT: ftap
+BLOCKS: Sum(Sum), tap_off(Step), tap_on(Step), tap_profile(FromWorkspace), tap_step(Step), ftap(Outport)
+PARAMS: dflow, ftapset, tapprofile, tflowstep, ttapoff, ttapon
+
+### boiler_system/User Panel | sf= | atomic=off
+IN: 
+OUT: chen, dhwen, tsetch, Tdhwset, dhwcomfort
+BLOCKS: chen_step(Step), dhwcomfort_step(Step), dhwen_step(Step), tdhwset_step(Step), tsetch_step(Step), chen(Outport), dhwen(Outport), tsetch(Outport), Tdhwset(Outport), dhwcomfort(Outport)
+PARAMS: Tdhwset, Tdhwsetend, chen, chenend, dhwcomfort, dhwcomfortend, dhwen, dhwenend, tchen, tdhwcomfort, tdhwen, tdhwset, tsetfinal, tsetinit, tstep
+
+### Controller | sf= | atomic=model
+IN: Tset, Tsens
+OUT: Qreq
+BLOCKS: (see Controller.slx)
+PARAMS: Kpch, Kich, Ktch, Honch, Hoffch, Qmin, Qmax, Tsch
+
